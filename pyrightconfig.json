@@ -7,6 +7,8 @@
     "**/.venv"
   ],
   "extraPaths": [
+    "wot-src/sources/res/scripts/common",
+    "wot-src/sources/res/scripts/client_common",
     "wot-src/sources/res/scripts/client"
   ]
 }
