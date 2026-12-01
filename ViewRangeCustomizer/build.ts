@@ -14,7 +14,7 @@ type BuildConfig = {
     pythonArchiveRoot: string
     bundlePatch: BundlePatch | null
     openResModsFolder: boolean
-    test: { kind: "commands"; commands: { program: string; args: string[] }[] } | { kind: "launch" }
+    launchGameOnTest: boolean
 }
 
 const PROJECT_DIR = import.meta.dir
@@ -28,16 +28,18 @@ const BUILD_CONFIG: BuildConfig = {
     pythonArchiveRoot: "res/scripts/client/gui/mods",
     bundlePatch: null,
     openResModsFolder: true,
-    test: { kind: "launch" },
+    launchGameOnTest: true,
 }
 
 if (!/^\d+\.\d+\.\d+\.\d+$/.test(BUILD_CONFIG.gameVersion)) {
     throw new Error("gameVersion must be a four-part version, e.g. 2.4.1.1")
 }
 const GAME_VER = BUILD_CONFIG.gameVersion
-const GAME_DIR = process.env.WOT_GAME_DIR
-if (!GAME_DIR) throw new Error("WOT_GAME_DIR variable is not set in .env file or system environment.")
-const PACKAGED_MODS_DIR = process.env.WOT_PACKAGED_MODS_DIR || join(GAME_DIR, "mods", GAME_VER)
+function getGameDir(): string {
+    const gameDir = process.env.WOT_GAME_DIR
+    if (!gameDir) throw new Error("WOT_GAME_DIR variable is not set in .env file or system environment.")
+    return gameDir
+}
 
 const PYTHON_COMPILE_SCRIPT = [
     "import os, py_compile, sys, tempfile, xml.etree.ElementTree as ET",
@@ -164,7 +166,7 @@ function packageMod(): string {
     if (BUILD_CONFIG.bundlePatch) {
         const bundlePath = BUILD_CONFIG.bundlePatch.resourcePath
         const bundleBytes = runPython(READ_BUNDLE_SCRIPT, [
-            join(GAME_DIR!, "res", "packages"),
+            join(getGameDir(), "res", "packages"),
             bundlePath,
         ], "pipe")
         if (!bundleBytes) throw new Error("The game bundle reader returned no data.")
@@ -183,6 +185,7 @@ function packageMod(): string {
 }
 
 function copyPackageToMods(packagePath: string): void {
+    const PACKAGED_MODS_DIR = process.env.WOT_PACKAGED_MODS_DIR || join(getGameDir(), "mods", GAME_VER)
     mkdirSync(PACKAGED_MODS_DIR, { recursive: true })
     const destination = join(PACKAGED_MODS_DIR, basename(packagePath))
     copyFileSync(packagePath, destination)
@@ -190,7 +193,7 @@ function copyPackageToMods(packagePath: string): void {
 }
 
 function getResModsDir(): string {
-    return process.env.WOT_MODS_DIR || join(GAME_DIR!, "res_mods", GAME_VER, "scripts", "client", "gui", "mods")
+    return process.env.WOT_MODS_DIR || join(getGameDir(), "res_mods", GAME_VER, "scripts", "client", "gui", "mods")
 }
 
 function copyToResMods(): void {
@@ -219,39 +222,37 @@ function removeResModsCopies(): void {
 }
 
 function launchGame(): void {
-    const gameExecutable = join(GAME_DIR!, "WorldOfTanks.exe")
+    const gameDir = getGameDir()
+    const gameExecutable = join(gameDir, "WorldOfTanks.exe")
     if (!existsSync(gameExecutable)) throw new Error("World of Tanks executable not found: " + gameExecutable)
-    const game = spawn(gameExecutable, [], { cwd: GAME_DIR, detached: true, stdio: "ignore" })
+    const game = spawn(gameExecutable, [], { cwd: gameDir, detached: true, stdio: "ignore" })
     game.unref()
 }
 
-function runTests(): void {
-    if (BUILD_CONFIG.test.kind === "commands") {
-        console.log("Starting test...")
-        for (const command of BUILD_CONFIG.test.commands) {
-            const result = Bun.spawnSync([command.program, ...command.args], {
-                cwd: PROJECT_DIR,
-                stdout: "inherit",
-                stderr: "inherit",
-            })
-            if (result.exitCode !== 0) throw new Error("Test command failed with exit code " + result.exitCode)
-        }
-        return
+function validate(): void {
+    for (const version of ["-2.7", "-3"]) {
+        const result = Bun.spawnSync(["py", version, "-B", "-m", "unittest", "discover", "-s", "tests"], {
+            cwd: PROJECT_DIR, stdout: "inherit", stderr: "inherit",
+        })
+        if (result.exitCode !== 0) throw new Error("Validation failed with exit code " + result.exitCode)
     }
+}
+
+function testInGame(): void {
     compile()
     copyToResMods()
-    launchGame()
+    if (BUILD_CONFIG.launchGameOnTest) launchGame()
 }
 
 if (import.meta.main) {
-    const command = process.argv[2] || "build"
+    const command = process.argv[2]
     if (command === "compile") compile()
-    else if (command === "copy") copyToResMods()
-    else if (command === "build" || command === "package") {
-        if (command === "build") console.log("Building mod...")
+    else if (command === "validate") validate()
+    else if (command === "test") testInGame()
+    else if (command === "package") {
         compile()
         copyPackageToMods(packageMod())
         removeResModsCopies()
-    } else if (command === "test") runTests()
+    }
     else throw new Error("Unknown build command: " + command)
 }

@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "compile": "bun --env-file ../.env build.ts compile",
-    "build": "bun --env-file ../.env build.ts build",
+    "validate": "bun --env-file ../.env build.ts validate",
     "package": "bun --env-file ../.env build.ts package",
     "test": "bun --env-file ../.env build.ts test"
   }
