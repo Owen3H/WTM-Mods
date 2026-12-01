@@ -18,7 +18,7 @@ const RESOURCES_DIR = join(SOURCE_DIR, "res")
 const BUILD_CONFIG: BuildConfig = {
     gameVersion: "2.4.2.0",
     pythonArchiveRoot: "res/scripts/client/gui/mods",
-    openResModsFolder: true,
+    openResModsFolder: false,
     launchGameOnTest: true,
 }
 
