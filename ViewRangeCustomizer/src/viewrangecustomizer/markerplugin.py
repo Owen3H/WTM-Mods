@@ -7,11 +7,11 @@ from gui.Scaleform.daapi.view.battle.shared.minimap import common, settings
 from gui.battle_control import matrix_factory
 from gui.mods.viewrangecustomizer import config # pyright: ignore[reportMissingImports]
 
+_logger = logging.getLogger(__name__)
+
 # Keep each original method paired with our wrapper so teardown never
 # overwrites a hook installed by another minimap mod.
 _native_invoke_originals = {}
-_logger = logging.getLogger(__name__)
-
 
 def _is_random_battle(arena_visitor):
     """Use the game GUI visitor to identify a Random Battle."""

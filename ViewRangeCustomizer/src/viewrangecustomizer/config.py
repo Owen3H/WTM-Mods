@@ -1,3 +1,5 @@
+# Imports and compatibility
+
 from constants import AOI  # pyright: ignore[reportMissingImports]
 from gui.Scaleform.daapi.view.battle.shared.minimap import settings
 
@@ -16,15 +18,17 @@ try:
 except NameError:
     _STRING_TYPES = (str,)
 
+#endregion
+
+# Mod metadata and default settings
 MOD_NAME = 'ViewRangeCustomizer'
 TAG = '[' + MOD_NAME + '] '
 MOD_ID = 'wtm.view_range_customizer'
 MOD_AUTHOR = None  # Replaced at build time with author from meta.xml
 MOD_VERSION = None # Replaced at build time with version from meta.xml
 
-# Opacity values are stored as percentages (0-100) in the settings,
-# but the color values are stored as hex strings (RRGGBB) without alpha.
-# The alpha value is combined with the color to create a hex string (RRGGBBAA) for use in the AS3 code.
+# Opacity values are stored as percentages (0-100) in the settings, but the color values are stored as HEX strings (RRGGBB) w/out alpha.
+# The alpha value is combined with the color to create a hex string (RRGGBBAA) for use in the AS3 minimap code.
 # 
 # The opacity is calculated as follows: int(round(float(opacity) * 255.0 / 100.0))
 # Eg: 50% would become 128/255, and 100% would become 255/255 in the colour picker.
@@ -57,22 +61,30 @@ DEFAULT_SETTINGS = {
     'min_spotting_range_opacity': 100,
 }
 SETTINGS = dict(DEFAULT_SETTINGS)
+
+#endregion
+
+#region Shared definitions. Plugin-related constants and mappings.
 ACTIVE_PLUGINS = []
 
-NATIVE_REPLACEMENTS = (
-    (settings.CIRCLE_TYPE.DRAW_RANGE, 'draw_range',
-     '_PersonalEntriesPlugin__removeDrawRangeCircle',
-     '_PersonalEntriesPlugin__addDrawRangeCircle'),
-    (settings.CIRCLE_TYPE.MAX_VIEW_RANGE, 'max_view_range',
-     '_PersonalEntriesPlugin__removeMaxViewRangeCircle',
-     '_PersonalEntriesPlugin__addMaxViewRangeCircle'),
-    (settings.CIRCLE_TYPE.VIEW_RANGE, 'view_range',
-     '_PersonalEntriesPlugin__removeViewRangeCircle',
-     '_PersonalEntriesPlugin__addViewRangeCircle'),
-    (settings.CIRCLE_TYPE.MIN_SPOTTING_RANGE, 'min_spotting_range',
-     '_PersonalEntriesPlugin__removeMinSpottingRangeCircle',
-     '_PersonalEntriesPlugin__addMinSpottingRangeCircle'),
+DRAW = (settings.CIRCLE_TYPE.DRAW_RANGE, 'draw_range',
+    '_PersonalEntriesPlugin__removeDrawRangeCircle',
+    '_PersonalEntriesPlugin__addDrawRangeCircle'
 )
+MAX  = (settings.CIRCLE_TYPE.MAX_VIEW_RANGE, 'max_view_range',
+    '_PersonalEntriesPlugin__removeMaxViewRangeCircle',
+    '_PersonalEntriesPlugin__addMaxViewRangeCircle'
+)
+VIEW = (settings.CIRCLE_TYPE.VIEW_RANGE, 'view_range',
+    '_PersonalEntriesPlugin__removeViewRangeCircle',
+    '_PersonalEntriesPlugin__addViewRangeCircle'
+)
+MIN  = (settings.CIRCLE_TYPE.MIN_SPOTTING_RANGE, 'min_spotting_range',
+    '_PersonalEntriesPlugin__removeMinSpottingRangeCircle',
+    '_PersonalEntriesPlugin__addMinSpottingRangeCircle'
+)
+
+NATIVE_REPLACEMENTS = (DRAW, MAX, VIEW, MIN)
 NATIVE_CIRCLE_INDEX = dict((circle_name, index) for index, (_, circle_name, _, _) in enumerate(NATIVE_REPLACEMENTS))
 NATIVE_CIRCLE_ACTIONS = {
     settings.VIEW_RANGE_CIRCLES_AS3_DESCR.AS_ADD_MAX_DRAW_CIRCLE: ('draw_range', 'add'),
@@ -85,22 +97,29 @@ NATIVE_CIRCLE_ACTIONS = {
     settings.VIEW_RANGE_CIRCLES_AS3_DESCR.AS_ADD_MIN_SPOTTING_CIRCLE: ('min_spotting_range', 'add'),
     settings.VIEW_RANGE_CIRCLES_AS3_DESCR.AS_DEL_MIN_SPOTTING_CIRCLE: ('min_spotting_range', 'remove'),
 }
-CIRCLE_SETTING_KEYS = (
-    ('show_primary_circle', 'distance_meters_1', 'color_1', 'opacity_1'),
-    ('show_secondary_circle', 'distance_meters_2', 'color_2', 'opacity_2'),
-    ('show_alternative_circle', 'distance_meters_3', 'color_3', 'opacity_3'),
-)
+#endregion
+
+#region Circle Setting Keys
 NATIVE_CIRCLE_SETTING_KEYS = (
     ('show_draw_range_marker', 'draw_range_color', 'draw_range_opacity'),
     ('show_max_view_range_marker', 'max_view_range_color', 'max_view_range_opacity'),
     ('show_view_range_marker', 'view_range_color', 'view_range_opacity'),
     ('show_min_spotting_range_marker', 'min_spotting_range_color', 'min_spotting_range_opacity'),
 )
+EXTRA_CIRCLE_SETTING_KEYS = (
+    ('show_primary_circle', 'distance_meters_1', 'color_1', 'opacity_1'),
+    ('show_secondary_circle', 'distance_meters_2', 'color_2', 'opacity_2'),
+    ('show_alternative_circle', 'distance_meters_3', 'color_3', 'opacity_3'),
+)
+#endregion
+
+#region Menu Control Definitions
+
 def menu_settings(values):
     result = dict(values)
     result['use_custom_marker_options'] = values['replace_wot_circle_markers']
     result.pop('replace_wot_circle_markers', None)
-    for _, _, color_key, opacity_key in CIRCLE_SETTING_KEYS:
+    for _, _, color_key, opacity_key in EXTRA_CIRCLE_SETTING_KEYS:
         result[color_key] = color_with_opacity(
             values[color_key], values[opacity_key])
     for _, color_key, opacity_key in NATIVE_CIRCLE_SETTING_KEYS:
@@ -169,29 +188,9 @@ def _copy_control(control):
         return dict(control)
     return control
 
+#endregion
 
-def _color_opacity_settings(values, normalized, color_key, opacity_key):
-    color = values.get(color_key)
-    color_alpha = None
-    if isinstance(color, _STRING_TYPES):
-        color = color.strip().lstrip('#')
-        if len(color) in (6, 8):
-            try:
-                int(color[:6], 16)
-                if len(color) == 8:
-                    color_alpha = int(color[6:], 16)
-                normalized[color_key] = color[:6].upper()
-                if color_alpha is not None:
-                    normalized[opacity_key] = int(round(color_alpha * 100.0 / 255.0))
-            except ValueError:
-                print(TAG + 'Ignoring invalid color value from Mod Menu')
-
-    opacity = values.get(opacity_key)
-    if (isinstance(opacity, _NUMBER_TYPES) and
-            not isinstance(opacity, bool) and
-            0 <= opacity <= 100 and color_alpha is None):
-        normalized[opacity_key] = int(round(opacity))
-
+#region Settings Normalization
 
 def build_settings_template(values=None):
     if values is None:
@@ -207,7 +206,7 @@ def build_settings_template(values=None):
         ('Secondary', 'Configure the second extra view range circle added by this mod.'),
         ('Alternative', 'Configure the third extra view range circle added by this mod.'),
     )
-    for (circle_name, tooltip), (enabled_key, distance_key, color_key, opacity_key) in zip(circle_headers, CIRCLE_SETTING_KEYS):
+    for (circle_name, tooltip), (enabled_key, distance_key, color_key, opacity_key) in zip(circle_headers, EXTRA_CIRCLE_SETTING_KEYS):
         custom_circle_sections.extend([
             _header_control(circle_name, tooltip),
             _checkbox_control('Enabled', enabled_key, values[enabled_key]),
@@ -243,8 +242,29 @@ def build_settings_template(values=None):
         'column2': [_copy_control(control) for control in column2],
     }
 
-
 SETTINGS_TEMPLATE = build_settings_template()
+
+def _color_opacity_settings(values, normalized, color_key, opacity_key):
+    color = values.get(color_key)
+    color_alpha = None
+    if isinstance(color, _STRING_TYPES):
+        color = color.strip().lstrip('#')
+        if len(color) in (6, 8):
+            try:
+                int(color[:6], 16)
+                if len(color) == 8:
+                    color_alpha = int(color[6:], 16)
+                normalized[color_key] = color[:6].upper()
+                if color_alpha is not None:
+                    normalized[opacity_key] = int(round(color_alpha * 100.0 / 255.0))
+            except ValueError:
+                print(TAG + 'Ignoring invalid color value from Mod Menu')
+
+    opacity = values.get(opacity_key)
+    if (isinstance(opacity, _NUMBER_TYPES) and
+            not isinstance(opacity, bool) and
+            0 <= opacity <= 100 and color_alpha is None):
+        normalized[opacity_key] = int(round(opacity))
 
 
 def normalize_settings(values):
@@ -260,7 +280,7 @@ def normalize_settings(values):
     if isinstance(use_custom_marker_options, bool):
         normalized['replace_wot_circle_markers'] = use_custom_marker_options
 
-    for enabled_key, distance_key, color_key, opacity_key in CIRCLE_SETTING_KEYS:
+    for enabled_key, distance_key, color_key, opacity_key in EXTRA_CIRCLE_SETTING_KEYS:
         enabled = values.get(enabled_key)
         if isinstance(enabled, bool):
             normalized[enabled_key] = enabled
@@ -279,3 +299,5 @@ def normalize_settings(values):
         _color_opacity_settings(values, normalized, color_key, opacity_key)
 
     return normalized
+
+#endregion
