@@ -1,18 +1,10 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs"
 import { basename, dirname, join, relative } from "node:path"
 import { spawn } from "node:child_process"
-
-type BundlePatch = {
-    resourcePath: string
-    componentMarker: string
-    contentMarker: string
-    insertion: string
-}
 
 type BuildConfig = {
     gameVersion: string
     pythonArchiveRoot: string
-    bundlePatch: BundlePatch | null
     openResModsFolder: boolean
     launchGameOnTest: boolean
 }
@@ -26,7 +18,6 @@ const SOURCE_DIR = join(PROJECT_DIR, "src")
 const BUILD_CONFIG: BuildConfig = {
     gameVersion: "2.4.2.0",
     pythonArchiveRoot: "res/scripts/client/gui/mods",
-    bundlePatch: null,
     openResModsFolder: true,
     launchGameOnTest: true,
 }
@@ -61,19 +52,6 @@ const PYTHON_COMPILE_SCRIPT = [
     "    py_compile.compile(source_path, cfile=output_path, dfile=source_path, doraise=True)",
 ]
 
-const READ_BUNDLE_SCRIPT = [
-    "import os, sys, zipfile, msvcrt",
-    "packages_dir, bundle_path = sys.argv[1:3]",
-    "matches = []",
-    "for name in sorted(os.listdir(packages_dir)):",
-    "    if name.startswith('gui-part') and name.endswith('.pkg'):",
-    "        with zipfile.ZipFile(os.path.join(packages_dir, name), 'r') as package:",
-    "            if bundle_path in package.namelist(): matches.append(package.read(bundle_path))",
-    "if len(matches) != 1: raise ValueError('Expected exactly one game bundle, found %d' % len(matches))",
-    "msvcrt.setmode(sys.stdout.fileno(), os.O_BINARY)",
-    "sys.stdout.write(matches[0])",
-]
-
 export const PACKAGE_SCRIPT = [
     "import sys, zipfile",
     "meta_path, output_path = sys.argv[1:3]",
@@ -106,19 +84,6 @@ function discoverPythonModules(): CompiledModule[] {
             archivePath: BUILD_CONFIG.pythonArchiveRoot + "/" + output.replace(/\\/g, "/"),
         }
     })
-}
-
-export function patchBundle(bundle: string): string {
-    const patch = BUILD_CONFIG.bundlePatch
-    if (!patch) throw new Error("No game bundle patch is configured")
-    if (bundle.split(patch.componentMarker).length !== 2 ||
-        bundle.split(patch.contentMarker).length !== 2) {
-        throw new Error("Unsupported game renderer; expected markers were not found exactly once")
-    }
-    return bundle.replace(
-        patch.contentMarker,
-        patch.contentMarker.replace("children:[", "children:[" + patch.insertion),
-    )
 }
 
 function runPython(script: string[], args: string[], stdout: "inherit" | "pipe" = "inherit"): Uint8Array | undefined {
@@ -162,20 +127,6 @@ function packageMod(): string {
         source: join(DIST_DIR, module.output),
         archivePath: module.archivePath,
     }))
-
-    if (BUILD_CONFIG.bundlePatch) {
-        const bundlePath = BUILD_CONFIG.bundlePatch.resourcePath
-        const bundleBytes = runPython(READ_BUNDLE_SCRIPT, [
-            join(getGameDir(), "res", "packages"),
-            bundlePath,
-        ], "pipe")
-        if (!bundleBytes) throw new Error("The game bundle reader returned no data.")
-        const bundle = patchBundle(new TextDecoder("utf-8", { fatal: true }).decode(bundleBytes))
-        const patchedBundle = join(DIST_DIR, "patched", basename(bundlePath))
-        mkdirSync(dirname(patchedBundle), { recursive: true })
-        writeFileSync(patchedBundle, bundle, "utf8")
-        files.push({ source: patchedBundle, archivePath: "res/" + bundlePath })
-    }
 
     const args = [META_FILE, output]
     for (const file of files) args.push(file.source, file.archivePath)
