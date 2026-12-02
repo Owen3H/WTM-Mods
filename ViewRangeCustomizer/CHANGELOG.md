@@ -1,3 +1,8 @@
+# v1.0.3
+- Update to 2.4.2.1
+- Fixed edge case where a mod error would not give back minimap control to WoT and left the map uninitialized and unusable.
+- Fixed potential duplicate log during replacement circle removal.
+
 # v1.0.2
 - Refactored minimap setup hooks to use a shared hook registry. Hooks retained by another mod after shutdown now pass through to the previous method without applying our changes.
 - Fixed exceptions during replacement drawing or removal blocking WoT's circle commands. v1.0.1 already fell back to WoT when a replacement was unavailable, but not when an exception occurred.

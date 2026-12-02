@@ -45,7 +45,6 @@ class HookTests(unittest.TestCase):
         self.config.DEFAULT_SETTINGS = {}
         self.config.SETTINGS = {}
         self.config.NATIVE_CIRCLE_SETTING_KEYS = ()
-        self.config.CIRCLE_SETTING_KEYS = ()
         self.config.ACTIVE_PLUGINS = []
         self.config.build_settings_template = lambda values=None: {}
         self.config.menu_settings = lambda values: values
