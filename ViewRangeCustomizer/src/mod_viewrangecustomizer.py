@@ -1,13 +1,8 @@
+#region Imports & compatibility
 import logging
 
 from gui.Scaleform.daapi.view.battle.shared.minimap.component import MinimapComponent
 from gui.mods.viewrangecustomizer import config, markerplugin  # pyright: ignore[reportMissingImports]
-
-_logger = logging.getLogger(__name__)
-_settings_registered = False
-_settings_api = None
-_reset_hooked = {}
-_hooks = {}
 
 def _get_settings_api():
     try:
@@ -15,7 +10,17 @@ def _get_settings_api():
         return g_modsSettingsApi
     except ImportError:
         return None
+#endregion
 
+_logger = logging.getLogger(__name__)
+
+_settings_registered = False
+_settings_api = None
+_reset_hooked = {}
+
+_hooks = {}
+
+#region Mod Settings handling for Aslain's Mod Menu
 def _restore_template_defaults(api):
     defaults = config.menu_settings(config.DEFAULT_SETTINGS)
     set_defaults = getattr(api, 'setModDefaults', None)
@@ -180,7 +185,9 @@ def _unregister_settings():
    
     _settings_registered = False
     _settings_api = None
+#endregion
 
+#region Initialization, teardown and hook management
 def _setup_plugins(plugins):
     """Add this mod's plugin without replacing WoT's existing plugins."""
     personal_plugin_class = plugins.get('personal') # Get the built-in plugin class that controls minimap circles
@@ -269,3 +276,4 @@ def fini():
             _restore_hook(MinimapComponent, '_setupPlugins')
         finally:
             markerplugin.restore_native_circle_commands_hooks()
+#endregion

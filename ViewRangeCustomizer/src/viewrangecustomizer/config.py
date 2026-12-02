@@ -21,9 +21,9 @@ except NameError:
 #endregion
 
 # Mod metadata and default settings
+MOD_ID = 'wtm.view_range_customizer'
 MOD_NAME = 'ViewRangeCustomizer'
 TAG = '[' + MOD_NAME + '] '
-MOD_ID = 'wtm.view_range_customizer'
 MOD_AUTHOR = None  # Replaced at build time with author from meta.xml
 MOD_VERSION = None # Replaced at build time with version from meta.xml
 

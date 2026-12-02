@@ -111,8 +111,7 @@ def _handle_native_circle_command(plugin, signature):
         return False
 
     action = config.NATIVE_CIRCLE_ACTIONS.get(signature[0]) if signature else None
-    if action is None:
-        return False
+    if action is None: return False
 
     # Action metadata maps the client's AS3 command to a setting and circle.
     circle_name, operation = action
@@ -143,9 +142,7 @@ def _handle_native_circle_command(plugin, signature):
     if operation == 'add':
         distance = signature[3] if len(signature) > 3 else None
     else:
-        distance = (signature[1]
-                    if circle_name == 'view_range' and len(signature) > 1
-                    else None)
+        distance = (signature[1] if circle_name == 'view_range' and len(signature) > 1 else None)
     return replacement_plugin.update_replacement_circle(circle_name, distance)
 
 
@@ -223,8 +220,7 @@ def refresh_native_circles():
 class CustomCirclesPlugin(common.SimplePlugin):
     """Owns the mod's extra circles and its styled copies of native circles."""
 
-    __slots__ = ('__entryIDs', '__nativeEntryIDs', '__nativeInitialized',
-                 '__nativeCircleData', '__vehicleStateCtrl')
+    __slots__ = ('__entryIDs', '__nativeEntryIDs', '__nativeInitialized', '__nativeCircleData', '__vehicleStateCtrl')
 
     def __init__(self, parent):
         """Create empty entry slots aligned with the circle setting tables."""
@@ -405,9 +401,8 @@ class CustomCirclesPlugin(common.SimplePlugin):
             return
 
         vehicleInfo = self.__getVehicleInfo()
-        # If no replacement can be drawn, the hook lets the native command through.
         if vehicleInfo is None or self.__isObserver(vehicleInfo):
-            return
+            return # Only let the native command through if no replacement can be drawn.
 
         entryID = self.__nativeEntryIDs[index]
         if entryID is None:
@@ -422,8 +417,8 @@ class CustomCirclesPlugin(common.SimplePlugin):
             if not entryID:
                 print(config.TAG + 'Failed to add WoT marker ' + str(index + 1))
                 return
-
             self.__nativeEntryIDs[index] = entryID
+
         # Replacement entries need the same arena initialization as extra ones.
         bounds = self.__getBoundingBox()
         if bounds is None:
@@ -565,8 +560,7 @@ class CustomCirclesPlugin(common.SimplePlugin):
     def __onRespawnBaseMoving(self):
         """Reactivate configured entries after respawn, unless the mod is disabled."""
         random_battle = _is_random_battle(self._arenaVisitor)
-        if (not config.SETTINGS['enabled'] or not random_battle or
-                _is_spectator_mode(self)):
+        if (not config.SETTINGS['enabled'] or not random_battle or _is_spectator_mode(self)):
             return
 
         for index, keys in enumerate(config.CIRCLE_SETTING_KEYS):
