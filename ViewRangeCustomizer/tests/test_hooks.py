@@ -54,6 +54,7 @@ class HookTests(unittest.TestCase):
         self.native_installs = []
         self.markerplugin = self.add_module('gui.mods.viewrangecustomizer.markerplugin')
         self.markerplugin.CustomCirclesPlugin = type('CustomCirclesPlugin', (object,), {})
+        self.markerplugin.create_custom_circles_plugin = lambda parent: self.markerplugin.CustomCirclesPlugin(parent)
         self.markerplugin.install_native_circle_commands_hook = self.native_installs.append
         self.markerplugin.restore_native_circle_commands_hooks = lambda: None
         self.markerplugin.refresh_native_circles = lambda: None
@@ -114,7 +115,11 @@ class HookTests(unittest.TestCase):
             'gui.Scaleform.daapi.view.battle.shared.minimap.common']
         minimap.settings = sys.modules[
             'gui.Scaleform.daapi.view.battle.shared.minimap.settings']
-        minimap.common.SimplePlugin = type('SimplePlugin', (object,), {})
+        class SimplePlugin(object):
+            def __init__(self, parent):
+                self._parentObj = parent
+
+        minimap.common.SimplePlugin = SimplePlugin
         self.add_module('gui.battle_control.matrix_factory')
         self.native_module = imp.load_source(
             'test_viewrangecustomizer_markerplugin',
@@ -254,6 +259,59 @@ class HookTests(unittest.TestCase):
         self.assertEqual(result, (17, ('native-command', 42)))
         self.assertEqual(original_calls, [(17, ('native-command', 42))])
         self.assertIs(plugin_class.__dict__['_invoke'], later_wrapper)
+
+    def test_custom_plugin_init_failure_falls_back_to_wot_native_circles(self):
+        settings = self.load_native_module()
+        settings.VIEW_RANGE_CIRCLES_AS3_DESCR = type(
+            'CircleCommands', (object,), {'AS_REMOVE_ALL_CIRCLES': 'remove-all'})
+        self.config.NATIVE_CIRCLE_ACTIONS = {'add': ('view_range', 'add')}
+        self.config.NATIVE_CIRCLE_INDEX = {'view_range': 0}
+        self.config.NATIVE_CIRCLE_SETTING_KEYS = (('show_view',),)
+        self.config.SETTINGS.update({
+            'enabled': True,
+            'replace_wot_circle_markers': True,
+            'show_view': True,
+        })
+        logged = []
+        self.native_module._logger = type('Logger', (object,), {
+            'exception': lambda instance, message: logged.append(message),
+        })()
+
+        plugin_class = self.native_module.CustomCirclesPlugin
+        original_init = plugin_class.__init__
+
+        def fail_init(plugin, parent):
+            raise RuntimeError('custom plugin setup failed')
+
+        plugin_class.__init__ = fail_init
+        parent = type('Parent', (object,), {})()
+        try:
+            fallback = self.native_module.create_custom_circles_plugin(parent)
+        finally:
+            plugin_class.__init__ = original_init
+
+        self.assertIsInstance(fallback, self.native_module.DisabledCustomCirclesPlugin)
+        parent.getPlugin = lambda name: fallback
+        self.assertIsNone(self.native_module.get_replacement_plugin(parent))
+        self.assertEqual(len(logged), 1)
+
+        visitor = type('Visitor', (object,), {
+            'gui': type('Gui', (object,), {'isRandomBattle': lambda self: True})(),
+        })()
+        original_calls = []
+
+        def original_invoke(plugin, entry_id, *signature):
+            original_calls.append((entry_id, signature))
+            return 'native result'
+
+        plugin_class = type('PersonalPlugin', (object,), {
+            '_invoke': original_invoke,
+            '_parentObj': parent,
+            '_arenaVisitor': visitor,
+        })
+        self.native_module.install_native_circle_commands_hook(plugin_class)
+        self.assertEqual(plugin_class()._invoke(17, 'add', 1, 2, 450), 'native result')
+        self.assertEqual(original_calls, [(17, ('add', 1, 2, 450))])
 
     def test_native_circle_errors_log_and_forward_original_once(self):
         settings = self.load_native_module()
@@ -466,6 +524,18 @@ class HookTests(unittest.TestCase):
         self.assertEqual(calls, [('remove', 17), ('active', 17, False), ('remove', 18)])
         self.assertEqual(plugin._CustomCirclesPlugin__nativeCircleData, [None, None])
         self.assertEqual(len(logged), 1)
+
+        def fail_to_hide(instance, entry_id, active):
+            raise RuntimeError('hide failed')
+
+        logged[:] = []
+        setattr(plugin_class, '_setActive', fail_to_hide)
+        with self.assertRaises(RuntimeError) as raised:
+            plugin.remove_replacement_circle('first')
+        self.assertEqual(str(raised.exception), 'remove failed')
+        self.assertEqual(len(logged), 2)
+        self.assertIn('Could not hide replacement circle first', logged[0])
+        self.assertIn('Could not remove replacement circle first', logged[1])
 
     def test_failed_circle_draw_is_retried_even_if_style_reverts(self):
         settings = self.load_native_module()

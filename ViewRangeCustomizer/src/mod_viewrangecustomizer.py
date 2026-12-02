@@ -52,7 +52,7 @@ def _on_settings_changed(linkage, values):
     
     api = _get_settings_api()
     color_settings_changed = False
-    color_settings = [(color_key, opacity_key) for _, _, color_key, opacity_key in config.CIRCLE_SETTING_KEYS]
+    color_settings = [(color_key, opacity_key) for _, _, color_key, opacity_key in config.EXTRA_CIRCLE_SETTING_KEYS]
     color_settings.extend((color_key, opacity_key) for _, color_key, opacity_key in config.NATIVE_CIRCLE_SETTING_KEYS)
     for color_key, opacity_key in color_settings:
         color = config.color_with_opacity(config.SETTINGS[color_key], config.SETTINGS[opacity_key])
@@ -195,7 +195,7 @@ def _setup_plugins(plugins):
         markerplugin.install_native_circle_commands_hook(personal_plugin_class)
     else:
         print(config.TAG + 'Built-in minimap circle plugin was not found')
-    plugins[config.MOD_ID] = markerplugin.CustomCirclesPlugin
+    plugins[config.MOD_ID] = markerplugin.create_custom_circles_plugin
 
 def _install_hook(owner, method_name, after):
     """Wrap a method and remember its raw class attribute for restoration.

@@ -153,6 +153,8 @@ def get_replacement_plugin(parent):
         plugin = get_plugin(config.MOD_ID)
         if isinstance(plugin, CustomCirclesPlugin):
             return plugin
+        if isinstance(plugin, DisabledCustomCirclesPlugin):
+            return None
         if plugin is not None:
             print(config.TAG + 'Replacement circle plugin has an unexpected type')
     return None
@@ -217,6 +219,10 @@ def refresh_native_circles():
                 break
 
 
+class DisabledCustomCirclesPlugin(common.SimplePlugin):
+    """Keep WoT's own minimap plugins running if custom setup fails."""
+
+
 class CustomCirclesPlugin(common.SimplePlugin):
     """Owns the mod's extra circles and its styled copies of native circles."""
 
@@ -225,7 +231,7 @@ class CustomCirclesPlugin(common.SimplePlugin):
     def __init__(self, parent):
         """Create empty entry slots aligned with the circle setting tables."""
         super(CustomCirclesPlugin, self).__init__(parent)
-        self.__entryIDs = [None] * len(config.CIRCLE_SETTING_KEYS)
+        self.__entryIDs = [None] * len(config.EXTRA_CIRCLE_SETTING_KEYS)
         self.__nativeEntryIDs = [None] * len(config.NATIVE_REPLACEMENTS)
         self.__nativeInitialized = [False] * len(config.NATIVE_REPLACEMENTS)
         # Each native circle stores (RGB color, opacity percent, client radius).
@@ -269,7 +275,7 @@ class CustomCirclesPlugin(common.SimplePlugin):
     def initControlMode(self, mode, available):
         """Create enabled circles when the minimap enters its initial mode."""
         super(CustomCirclesPlugin, self).initControlMode(mode, available)
-        for index, keys in enumerate(config.CIRCLE_SETTING_KEYS):
+        for index, keys in enumerate(config.EXTRA_CIRCLE_SETTING_KEYS):
             if config.SETTINGS[keys[0]]:
                 self.__addMarker(index)
 
@@ -291,7 +297,7 @@ class CustomCirclesPlugin(common.SimplePlugin):
             for entryID in self.__entryIDs + self.__nativeEntryIDs:
                 if entryID is not None:
                     self._setActive(entryID, is_alive)
-            for index, keys in enumerate(config.CIRCLE_SETTING_KEYS):
+            for index, keys in enumerate(config.EXTRA_CIRCLE_SETTING_KEYS):
                 if config.SETTINGS['enabled'] and config.SETTINGS[keys[0]]:
                     self.__addMarker(index)
         if not spectator_mode:
@@ -335,7 +341,7 @@ class CustomCirclesPlugin(common.SimplePlugin):
 
     def __addMarker(self, index):
         """Create and draw one user-configured extra circle."""
-        enabled_key = config.CIRCLE_SETTING_KEYS[index][0]
+        enabled_key = config.EXTRA_CIRCLE_SETTING_KEYS[index][0]
         # Avoid duplicates and honor both the global switch and this circle's toggle.
         if (not config.SETTINGS['enabled'] or 
                 self.__entryIDs[index] is not None or 
@@ -384,7 +390,7 @@ class CustomCirclesPlugin(common.SimplePlugin):
         entryID = self.__entryIDs[index]
         if entryID is None: return
 
-        distance_key, color_key, opacity_key = config.CIRCLE_SETTING_KEYS[index][1:]
+        distance_key, color_key, opacity_key = config.EXTRA_CIRCLE_SETTING_KEYS[index][1:]
         distance = int(config.SETTINGS[distance_key])
 
         self._invoke(entryID, settings.VIEW_RANGE_CIRCLES_AS3_DESCR.AS_DEL_DYN_CIRCLE)
@@ -507,19 +513,25 @@ class CustomCirclesPlugin(common.SimplePlugin):
 
     def remove_replacement_circle(self, circle_name):
         """Hide one replacement while keeping its reusable Flash entry allocated."""
-        index = config.NATIVE_CIRCLE_INDEX[circle_name]
-        entryID = self.__nativeEntryIDs[index]
-        self.__nativeCircleData[index] = None
-        if entryID is not None:
-            try:
-                self._invoke(entryID, settings.VIEW_RANGE_CIRCLES_AS3_DESCR.AS_DEL_DYN_CIRCLE)
-            except Exception:
+        try:
+            index = config.NATIVE_CIRCLE_INDEX[circle_name]
+            entryID = self.__nativeEntryIDs[index]
+            self.__nativeCircleData[index] = None
+            if entryID is not None:
                 try:
-                    _logger.exception(config.TAG + 'Failed to delete native circle ' + " entryID " + str(entryID) + ', hiding it instead.')
-                    self._setActive(entryID, False)
+                    self._invoke(entryID, settings.VIEW_RANGE_CIRCLES_AS3_DESCR.AS_DEL_DYN_CIRCLE)
                 except Exception:
-                    _logger.exception(config.TAG + 'Could not hide replacement circle')
-                raise
+                    self.__hideFailedReplacementCircle(circle_name, entryID)
+                    raise
+        except Exception:
+            _logger.exception(config.TAG + 'Could not remove replacement circle ' + circle_name)
+            raise
+
+    def __hideFailedReplacementCircle(self, circle_name, entryID):
+        try:
+            self._setActive(entryID, False)
+        except Exception:
+            _logger.exception(config.TAG + 'Could not hide replacement circle ' + circle_name)
 
     def remove_replacement_circles(self):
         """Hide all native-circle replacements, for remove-all and disable paths."""
@@ -528,7 +540,6 @@ class CustomCirclesPlugin(common.SimplePlugin):
             try:
                 self.remove_replacement_circle(circle_name)
             except Exception as error:
-                _logger.exception(config.TAG + 'Could not remove replacement circle ' + circle_name)
                 if first_error is None:
                     first_error = error
         if first_error is not None:
@@ -543,7 +554,7 @@ class CustomCirclesPlugin(common.SimplePlugin):
             self.remove_replacement_circles()
             return
 
-        for index, keys in enumerate(config.CIRCLE_SETTING_KEYS):
+        for index, keys in enumerate(config.EXTRA_CIRCLE_SETTING_KEYS):
             if not config.SETTINGS[keys[0]]:
                 self.__removeMarker(index)
             elif self.__entryIDs[index] is None:
@@ -563,7 +574,7 @@ class CustomCirclesPlugin(common.SimplePlugin):
         if (not config.SETTINGS['enabled'] or not random_battle or _is_spectator_mode(self)):
             return
 
-        for index, keys in enumerate(config.CIRCLE_SETTING_KEYS):
+        for index, keys in enumerate(config.EXTRA_CIRCLE_SETTING_KEYS):
             if not config.SETTINGS[keys[0]]: continue
 
             entryID = self.__entryIDs[index]
@@ -578,3 +589,12 @@ class CustomCirclesPlugin(common.SimplePlugin):
             if entryID is None or self.__nativeCircleData[index] is None: continue
             self._setMatrix(entryID, matrix_factory.makeAttachedVehicleMatrix())
             self._setActive(entryID, True)
+
+
+def create_custom_circles_plugin(parent):
+    """Return a no-op plugin on setup failure so WoT can keep its minimap."""
+    try:
+        return CustomCirclesPlugin(parent)
+    except Exception:
+        _logger.exception(config.TAG + 'Custom minimap plugin failed to initialize; falling back to WoT')
+        return DisabledCustomCirclesPlugin(parent)
