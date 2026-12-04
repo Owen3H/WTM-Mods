@@ -119,11 +119,12 @@ def menu_settings(values):
     result = dict(values)
     result['use_custom_marker_options'] = values['replace_wot_circle_markers']
     result.pop('replace_wot_circle_markers', None)
+    
     for _, _, color_key, opacity_key in EXTRA_CIRCLE_SETTING_KEYS:
-        result[color_key] = color_with_opacity(
-            values[color_key], values[opacity_key])
+        result[color_key] = color_with_opacity(values[color_key], values[opacity_key])
     for _, color_key, opacity_key in NATIVE_CIRCLE_SETTING_KEYS:
         result[color_key] = color_with_opacity(values[color_key], values[opacity_key])
+    
     result['enabled'] = values.get('enabled', True)
     return result
 
@@ -139,29 +140,23 @@ def _header_control(text, tooltip=None):
     if tooltip is None: return {'type': 'Label', 'text': text}
     return {'type': 'Label', 'text': text, 'tooltip': tooltip}
 
-
-def _create_empty_control(height):
-    if templates is not None: return templates.createEmpty(height)
-    return {'type': 'Empty', 'height': height}
-
-
 def _checkbox_control(text, var_name, value):
-    if templates is not None: return templates.createCheckbox(text, var_name, value)
-    return {
+    if templates is None: return {
         'type': 'CheckBox',
         'text': text,
         'value': value,
         'varName': var_name,
     }
 
+    return templates.createCheckbox(text, var_name, value)
+
 
 def _slider_control(var_name, value):
+    text = 'Distance (meters)'
     minimum, maximum, step = 50, int(AOI.VEHICLE_CIRCULAR_AOI_RADIUS), 5
-    if templates is not None:
-        return templates.createSlider('Distance (meters)', var_name, value, minimum, maximum, step, format='{{value}} m')
-    return {
+    if templates is None: return {
         'type': 'Slider',
-        'text': 'Distance (meters)',
+        'text': text,
         'minimum': minimum,
         'maximum': maximum,
         'snapInterval': step,
@@ -170,23 +165,33 @@ def _slider_control(var_name, value):
         'varName': var_name,
     }
 
+    return templates.createSlider(text, var_name, value, minimum, maximum, step, format='{{value}} m')
+
 
 def _color_choice_control(var_name, value):
-    if templates is not None:
-        return templates.createColorChoice('Color+Opacity', var_name, value, enableAlpha=True)
-    return {
+    text = 'RGBA Style'
+    if templates is None: return {
         'type': 'ColorChoice',
-        'text': 'Color+Opacity',
+        'text': text,
         'value': value,
         'alpha': True,
         'varName': var_name,
     }
+    
+    return templates.createColorChoice(text, var_name, value, enableAlpha=True)
 
+def _create_empty_control(height):
+    if templates is not None: return templates.createEmpty(height)
+    return {'type': 'Empty', 'height': height}
 
-def _copy_control(control):
-    if isinstance(control, dict):
-        return dict(control)
-    return control
+def _controls_in_tab(controls, tab_name):
+    tagged_controls = []
+    for control in controls:
+        if isinstance(control, dict):
+            control = dict(control)
+            control['tab'] = tab_name
+        tagged_controls.append(control)
+    return tagged_controls
 
 #endregion
 
@@ -196,10 +201,26 @@ def build_settings_template(values=None):
     if values is None:
         values = DEFAULT_SETTINGS
 
-    global_settings = [
-        _header_control('Global Settings'),
-        _checkbox_control('Use custom style for native WoT circles', 'use_custom_marker_options', values['replace_wot_circle_markers']),
-    ]
+    #region Native Circles Tab
+    native_circle_sections = []
+    native_circle_headers = (
+        ('Draw Range (565m)', 'The view range tanks stop rendering at. Only applies when "Enable custom styles" is toggled on.'),
+        ('Max View Range (445m)', 'The maximum view range circle. Only applies when "Enable custom styles" is toggled on.'),
+        ('Variable View Range', 'The current vehicle view range. Only applies when "Enable custom styles" is toggled on.'),
+        ('Min/Proxy (50m)', 'The proxy spotting view range circle. Only applies when "Enable custom styles" is toggled on.'),
+    )
+    for (circle_name, tooltip), (_, color_key, opacity_key) in zip(native_circle_headers, NATIVE_CIRCLE_SETTING_KEYS):
+        native_circle_sections.extend([
+            _header_control(circle_name, tooltip),
+            _color_choice_control(color_key, color_with_opacity(values[color_key], values[opacity_key])),
+            _create_empty_control(15)
+        ])
+
+    toggle = _checkbox_control('Enable custom styles', 'use_custom_marker_options', values['replace_wot_circle_markers'])
+    native_style_sections = [toggle, _create_empty_control(30)] + native_circle_sections
+    #endregion
+
+    #region Custom Circles Tab
     custom_circle_sections = []
     circle_headers = (
         ('Primary', 'Configure the first extra circle added by this mod.'),
@@ -210,36 +231,20 @@ def build_settings_template(values=None):
         custom_circle_sections.extend([
             _header_control(circle_name, tooltip),
             _checkbox_control('Enabled', enabled_key, values[enabled_key]),
+            _color_choice_control(color_key, color_with_opacity(values[color_key], values[opacity_key])),
             _slider_control(distance_key, values[distance_key]),
-            _color_choice_control(color_key, color_with_opacity(values[color_key], values[opacity_key])),
+            _create_empty_control(50)
         ])
-
-    native_circle_sections = []
-    native_circle_headers = (
-        ('Draw Range (565m)', 'The view range tanks stop rendering at. Only applies when "Use custom style for native WoT circles" is toggled on.'),
-        ('Max View Range (445m)', 'The maximum view range circle. Only applies when "Use custom style for native WoT circles" is toggled on.'),
-        ('Variable View Range', 'The current vehicle view range. Only applies when "Use custom style for native WoT circles" is toggled on.'),
-        ('Min/Proxy (50m)', 'The proxy spotting view range circle. Only applies when "Use custom style for native WoT circles" is toggled on.'),
-    )
-    for (circle_name, tooltip), (_, color_key, opacity_key) in zip(native_circle_headers, NATIVE_CIRCLE_SETTING_KEYS):
-        native_circle_sections.extend([
-            _header_control(circle_name, tooltip),
-            _color_choice_control(color_key, color_with_opacity(values[color_key], values[opacity_key])),
-        ])
-
-    column2_alignment_spacers = [_create_empty_control(36), _create_empty_control(36)]
-    column1 = global_settings + [_create_empty_control(20)]
-    column1.extend(native_circle_sections)
-    column2 = (column2_alignment_spacers + [_create_empty_control(20)] + custom_circle_sections)
-
-    # Return the settings template as a dictionary with two columns for Mod Menu.
+    #endregion
+ 
     return {
         'modDisplayName': 'View Range Customizer',
         'modAuthor': MOD_AUTHOR,
         'modVersion': MOD_VERSION,
+        'settingsVersion': 1,
         'enabled': values.get('enabled', True),
-        'column1': [_copy_control(control) for control in column1],
-        'column2': [_copy_control(control) for control in column2],
+        'column1': _controls_in_tab(native_style_sections, 'Native Circles'),
+        'column2': _controls_in_tab(custom_circle_sections, 'Extra Circles'),
     }
 
 SETTINGS_TEMPLATE = build_settings_template()
