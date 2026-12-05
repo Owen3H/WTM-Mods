@@ -8,14 +8,14 @@ This mod comes in handy when choosing vehicles to use for mission requirements, 
 <details open>
 <summary>Tech Tree Role Icons</summary>
 
-![German tech tree with vehicle role icons](screenshots/techtree_germany.png)
+![German tech tree with vehicle role icons](media/techtree_germany.png)
 
 </details>
 
 <details>
 <summary>Mod Menu Settings</summary>
 
-![Display Tech Tree Roles settings in Aslain's Mod Menu](screenshots/modmenu_settings.png)
+![Display Tech Tree Roles settings in Aslain's Mod Menu](media/modmenu_settings.png)
 
 </details>
 
