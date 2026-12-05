@@ -38,14 +38,17 @@ DEFAULT_SETTINGS = {
     'distance_meters_1': 400,
     'color_1': 'FF0080', # pink
     'opacity_1': 70, # 30% less opaque than native WoT circle
+    'primary_circle_alt_only': False,
     'show_secondary_circle': False, # secondary circle
     'distance_meters_2': 300,
     'color_2': '8000FF', # purple
     'opacity_2': 70, # 30% less opaque than native WoT circle
+    'secondary_circle_alt_only': False,
     'show_alternative_circle': False, # alternative circle
     'distance_meters_3': 100,
     'color_3': '0080FF', # blue
     'opacity_3': 70, # 30% less opaque than native WoT circle
+    'alternative_circle_alt_only': False,
     'replace_wot_circle_markers': False,
     'show_draw_range_marker': True,
     'draw_range_color': '%06X' % settings.CIRCLE_STYLE.COLOR.DRAW_RANGE, # yellow
@@ -110,6 +113,11 @@ EXTRA_CIRCLE_SETTING_KEYS = (
     ('show_primary_circle', 'distance_meters_1', 'color_1', 'opacity_1'),
     ('show_secondary_circle', 'distance_meters_2', 'color_2', 'opacity_2'),
     ('show_alternative_circle', 'distance_meters_3', 'color_3', 'opacity_3'),
+)
+EXTRA_CIRCLE_ALT_ONLY_SETTING_KEYS = (
+    'primary_circle_alt_only',
+    'secondary_circle_alt_only',
+    'alternative_circle_alt_only',
 )
 #endregion
 
@@ -227,10 +235,12 @@ def build_settings_template(values=None):
         ('Secondary', 'Configure the second extra view range circle added by this mod.'),
         ('Alternative', 'Configure the third extra view range circle added by this mod.'),
     )
-    for (circle_name, tooltip), (enabled_key, distance_key, color_key, opacity_key) in zip(circle_headers, EXTRA_CIRCLE_SETTING_KEYS):
+    for (circle_name, tooltip), (enabled_key, distance_key, color_key, opacity_key), alt_only_key in zip(
+            circle_headers, EXTRA_CIRCLE_SETTING_KEYS, EXTRA_CIRCLE_ALT_ONLY_SETTING_KEYS):
         custom_circle_sections.extend([
             _header_control(circle_name, tooltip),
             _checkbox_control('Enabled', enabled_key, values[enabled_key]),
+            _checkbox_control('Display only under ALT key', alt_only_key, values[alt_only_key]),
             _color_choice_control(color_key, color_with_opacity(values[color_key], values[opacity_key])),
             _slider_control(distance_key, values[distance_key]),
             _create_empty_control(50)
@@ -241,7 +251,6 @@ def build_settings_template(values=None):
         'modDisplayName': 'View Range Customizer',
         'modAuthor': MOD_AUTHOR,
         'modVersion': MOD_VERSION,
-        'settingsVersion': 1,
         'enabled': values.get('enabled', True),
         'column1': _controls_in_tab(native_style_sections, 'Native Circles'),
         'column2': _controls_in_tab(custom_circle_sections, 'Extra Circles'),
@@ -285,10 +294,14 @@ def normalize_settings(values):
     if isinstance(use_custom_marker_options, bool):
         normalized['replace_wot_circle_markers'] = use_custom_marker_options
 
-    for enabled_key, distance_key, color_key, opacity_key in EXTRA_CIRCLE_SETTING_KEYS:
+    for (enabled_key, distance_key, color_key, opacity_key), alt_only_key in zip(
+            EXTRA_CIRCLE_SETTING_KEYS, EXTRA_CIRCLE_ALT_ONLY_SETTING_KEYS):
         enabled = values.get(enabled_key)
         if isinstance(enabled, bool):
             normalized[enabled_key] = enabled
+        alt_only = values.get(alt_only_key)
+        if isinstance(alt_only, bool):
+            normalized[alt_only_key] = alt_only
 
         distance = values.get(distance_key)
         if (isinstance(distance, _NUMBER_TYPES) and not isinstance(distance, bool) and

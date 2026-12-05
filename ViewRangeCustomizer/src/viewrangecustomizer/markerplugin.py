@@ -2,12 +2,15 @@
 
 import logging
 import weakref
-
+import BigWorld # pyright: ignore[reportMissingImports]
+import Keys
+from gui import InputHandler
 from gui.Scaleform.daapi.view.battle.shared.minimap import common, settings
 from gui.battle_control import matrix_factory
 from gui.mods.viewrangecustomizer import config # pyright: ignore[reportMissingImports]
 
 _logger = logging.getLogger(__name__)
+_ALT_KEYS = (Keys.KEY_LALT, Keys.KEY_RALT)
 
 # Keep each original method paired with our wrapper so teardown never
 # overwrites a hook installed by another minimap mod.
@@ -226,7 +229,11 @@ class DisabledCustomCirclesPlugin(common.SimplePlugin):
 class CustomCirclesPlugin(common.SimplePlugin):
     """Owns the mod's extra circles and its styled copies of native circles."""
 
-    __slots__ = ('__entryIDs', '__nativeEntryIDs', '__nativeInitialized', '__nativeCircleData', '__vehicleStateCtrl')
+    __slots__ = (
+        '__entryIDs', '__nativeEntryIDs', '__nativeInitialized',
+        '__nativeCircleData', '__vehicleStateCtrl', '__inputHandler',
+        '__altKeysDown',
+    )
 
     def __init__(self, parent):
         """Create empty entry slots aligned with the circle setting tables."""
@@ -237,11 +244,21 @@ class CustomCirclesPlugin(common.SimplePlugin):
         # Each native circle stores (RGB color, opacity percent, client radius).
         self.__nativeCircleData = [None] * len(config.NATIVE_REPLACEMENTS) # type: list
         self.__vehicleStateCtrl = None
+        self.__inputHandler = None
+        self.__altKeysDown = set()
 
     def start(self):
         """Track this battle plugin and listen for death/respawn transitions."""
         super(CustomCirclesPlugin, self).start()
         config.ACTIVE_PLUGINS.append(self)
+        self.__inputHandler = InputHandler.g_instance
+        if self.__inputHandler is not None:
+            self.__inputHandler.onKeyDown += self.__handleKeyEvent
+            self.__inputHandler.onKeyUp += self.__handleKeyEvent
+        else:
+            _logger.error(config.TAG + 'Keyboard input handler is unavailable')
+        self.__altKeysDown = set(
+            key for key in _ALT_KEYS if BigWorld.isKeyDown(key))
         self.__vehicleStateCtrl = self.sessionProvider.shared.vehicleState
         if self.__vehicleStateCtrl is not None:
             self.__vehicleStateCtrl.onPostMortemSwitched += self.__onPostMortemSwitched
@@ -251,6 +268,21 @@ class CustomCirclesPlugin(common.SimplePlugin):
         """Unsubscribe and clean up circles when the plugin stops."""
         if self in config.ACTIVE_PLUGINS:
             config.ACTIVE_PLUGINS.remove(self)
+        if self.__inputHandler is not None:
+            unsubscribe_failed = False
+            try:
+                self.__inputHandler.onKeyDown -= self.__handleKeyEvent
+            except Exception:
+                unsubscribe_failed = True
+                _logger.exception(config.TAG + 'Could not unsubscribe ALT key-down callback')
+            try:
+                self.__inputHandler.onKeyUp -= self.__handleKeyEvent
+            except Exception:
+                unsubscribe_failed = True
+                _logger.exception(config.TAG + 'Could not unsubscribe ALT key-up callback')
+            if not unsubscribe_failed:
+                self.__inputHandler = None
+        self.__altKeysDown.clear()
         if self.__vehicleStateCtrl is not None:
             unsubscribe_failed = False
             try:
@@ -293,10 +325,12 @@ class CustomCirclesPlugin(common.SimplePlugin):
                 self.__removeMarker(index)
             self.remove_replacement_circles()
         else:
-            is_alive = self.__isAlive(vehicleInfo)
-            for entryID in self.__entryIDs + self.__nativeEntryIDs:
+            for index, entryID in enumerate(self.__entryIDs):
                 if entryID is not None:
-                    self._setActive(entryID, is_alive)
+                    self._setActive(entryID, self.__shouldActivateExtraCircle(index, vehicleInfo))
+            for entryID in self.__nativeEntryIDs:
+                if entryID is not None:
+                    self._setActive(entryID, self.__isAlive(vehicleInfo))
             for index, keys in enumerate(config.EXTRA_CIRCLE_SETTING_KEYS):
                 if config.SETTINGS['enabled'] and config.SETTINGS[keys[0]]:
                     self.__addMarker(index)
@@ -328,16 +362,50 @@ class CustomCirclesPlugin(common.SimplePlugin):
     def __isObserver(self, vehicleInfo):
         """Fail closed if vehicle observer status is unavailable."""
         is_observer = getattr(vehicleInfo, 'isObserver', None)
-        if not callable(is_observer):
-            return True
+        if not callable(is_observer): return True
         return bool(is_observer())
 
     def __isAlive(self, vehicleInfo):
         """Check alive status so circles are inactive while the vehicle is dead."""
         is_alive = getattr(vehicleInfo, 'isAlive', None)
-        if not callable(is_alive):
-            return False
+        if not callable(is_alive): return False
         return bool(is_alive())
+
+    def __isExtraCircleAltVisible(self, index):
+        alt_only_key = config.EXTRA_CIRCLE_ALT_ONLY_SETTING_KEYS[index]
+        return (not config.SETTINGS[alt_only_key] or bool(self.__altKeysDown))
+
+    def __shouldActivateExtraCircle(self, index, vehicleInfo=None):
+        enabled_key = config.EXTRA_CIRCLE_SETTING_KEYS[index][0]
+        if (not config.SETTINGS['enabled'] or
+                not config.SETTINGS[enabled_key] or
+                not self.__isExtraCircleAltVisible(index) or
+                _is_spectator_mode(self) or
+                not _is_random_battle(self._arenaVisitor)):
+            return False
+
+        if vehicleInfo is None:
+            vehicleInfo = self.__getVehicleInfo()
+        return (vehicleInfo is not None and not self.__isObserver(vehicleInfo) and self.__isAlive(vehicleInfo))
+
+    def __handleKeyEvent(self, event):
+        if event.key not in _ALT_KEYS: return
+        
+        was_alt_visible = bool(self.__altKeysDown)
+        if event.isKeyDown(): self.__altKeysDown.add(event.key)
+        else: self.__altKeysDown.discard(event.key)
+        is_alt_visible = bool(self.__altKeysDown)
+        if was_alt_visible == is_alt_visible: return
+
+        alt_entries = [
+            (index, entryID) for index, entryID in enumerate(self.__entryIDs)
+            if entryID is not None and config.SETTINGS[config.EXTRA_CIRCLE_ALT_ONLY_SETTING_KEYS[index]]
+        ]
+        if not alt_entries: return
+
+        vehicleInfo = self.__getVehicleInfo() if is_alt_visible else None
+        for index, entryID in alt_entries:
+            self._setActive(entryID, self.__shouldActivateExtraCircle(index, vehicleInfo))
 
     def __addMarker(self, index):
         """Create and draw one user-configured extra circle."""
@@ -360,7 +428,7 @@ class CustomCirclesPlugin(common.SimplePlugin):
             settings.ENTRY_SYMBOL_NAME.VIEW_RANGE_CIRCLES,
             settings.CONTAINER_NAME.PERSONAL,
             matrix=matrix,
-            active=self.__isAlive(vehicleInfo),
+            active=self.__shouldActivateExtraCircle(index, vehicleInfo),
             transformProps=transformProps)
         if not entryID:
             print(config.TAG + 'Failed to add circle ' + str(index + 1) + ' to minimap')
@@ -561,6 +629,7 @@ class CustomCirclesPlugin(common.SimplePlugin):
                 self.__addMarker(index)
             else:
                 self.__drawCircle(index)
+                self._setActive(self.__entryIDs[index], self.__shouldActivateExtraCircle(index))
 
     def __onPostMortemSwitched(self, noRespawnPossible, respawnAvailable):
         """Hide all mod entries when the controlled vehicle dies."""
@@ -584,7 +653,7 @@ class CustomCirclesPlugin(common.SimplePlugin):
                 
             if entryID is not None:
                 self._setMatrix(entryID, matrix_factory.makeAttachedVehicleMatrix())
-                self._setActive(entryID, True)
+                self._setActive(entryID, self.__shouldActivateExtraCircle(index))
         for index, entryID in enumerate(self.__nativeEntryIDs):
             if entryID is None or self.__nativeCircleData[index] is None: continue
             self._setMatrix(entryID, matrix_factory.makeAttachedVehicleMatrix())

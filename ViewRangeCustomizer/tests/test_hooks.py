@@ -15,6 +15,10 @@ class Event(object):
     def __init__(self):
         self.handlers = []
 
+    def __call__(self, value):
+        for handler in list(self.handlers):
+            handler(value)
+
     def __iadd__(self, handler):
         self.handlers.append(handler)
         return self
@@ -44,6 +48,9 @@ class HookTests(unittest.TestCase):
         self.config.SETTINGS_TEMPLATE = {}
         self.config.DEFAULT_SETTINGS = {}
         self.config.SETTINGS = {}
+        self.config.EXTRA_CIRCLE_SETTING_KEYS = ()
+        self.config.EXTRA_CIRCLE_ALT_ONLY_SETTING_KEYS = ()
+        self.config.NATIVE_REPLACEMENTS = ()
         self.config.NATIVE_CIRCLE_SETTING_KEYS = ()
         self.config.ACTIVE_PLUGINS = []
         self.config.build_settings_template = lambda values=None: {}
@@ -104,6 +111,16 @@ class HookTests(unittest.TestCase):
         return api
 
     def load_native_module(self):
+        keys = self.add_module('Keys')
+        keys.KEY_LALT = 56
+        keys.KEY_RALT = 184
+        big_world = self.add_module('BigWorld')
+        big_world.isKeyDown = lambda key: False
+        input_handler = self.add_module('gui.InputHandler')
+        input_handler.g_instance = type('InputHandler', (object,), {
+            'onKeyDown': Event(),
+            'onKeyUp': Event(),
+        })()
         for name in (
                 'gui.battle_control',
                 'gui.Scaleform.daapi.view.battle.shared.minimap.common',
@@ -117,6 +134,25 @@ class HookTests(unittest.TestCase):
         class SimplePlugin(object):
             def __init__(self, parent):
                 self._parentObj = parent
+                self.active_calls = []
+
+            def start(self):
+                pass
+
+            def stop(self):
+                pass
+
+            def _setActive(self, entry_id, active):
+                self.active_calls.append((entry_id, active))
+
+            def _isInPostmortemMode(self):
+                return False
+
+            def _isInVideoMode(self):
+                return False
+
+            def _isInRespawnDeath(self):
+                return False
 
         minimap.common.SimplePlugin = SimplePlugin
         self.add_module('gui.battle_control.matrix_factory')
@@ -232,6 +268,91 @@ class HookTests(unittest.TestCase):
         self.assertEqual(result, {'personal': self.personal_class})
         self.assertEqual(self.setup_calls, ['active'])
         self.assertEqual(len(logged), 1)
+
+    def test_alt_key_visibility_tracks_left_and_right_alt_independently(self):
+        self.load_native_module()
+        self.config.EXTRA_CIRCLE_SETTING_KEYS = (
+            ('show_primary_circle',),
+            ('show_secondary_circle',),
+            ('show_alternative_circle',),
+        )
+        self.config.EXTRA_CIRCLE_ALT_ONLY_SETTING_KEYS = (
+            'primary_circle_alt_only',
+            'secondary_circle_alt_only',
+            'alternative_circle_alt_only',
+        )
+        self.config.SETTINGS = {
+            'enabled': True,
+            'show_primary_circle': True,
+            'show_secondary_circle': True,
+            'show_alternative_circle': True,
+            'primary_circle_alt_only': True,
+            'secondary_circle_alt_only': False,
+            'alternative_circle_alt_only': False,
+        }
+
+        plugin = self.native_module.CustomCirclesPlugin(object())
+        plugin._arenaVisitor = type('ArenaVisitor', (object,), {
+            'gui': type('GUI', (object,), {
+                'isRandomBattle': lambda instance: True,
+            })(),
+        })()
+        plugin._CustomCirclesPlugin__entryIDs = [101, 202, None]
+        vehicle_info = object()
+        lookups = []
+
+        def get_vehicle_info():
+            lookups.append(True)
+            return vehicle_info
+
+        plugin._CustomCirclesPlugin__getVehicleInfo = get_vehicle_info
+        plugin._CustomCirclesPlugin__isObserver = lambda info: False
+        plugin._CustomCirclesPlugin__isAlive = lambda info: True
+        plugin.sessionProvider = type('SessionProvider', (object,), {
+            'shared': type('Shared', (object,), {'vehicleState': None})(),
+        })()
+        plugin.start()
+
+        input_handler = sys.modules['gui.InputHandler'].g_instance
+
+        class KeyEvent(object):
+            def __init__(self, key, is_down):
+                self.key = key
+                self._is_down = is_down
+
+            def isKeyDown(self):
+                return self._is_down
+
+        self.config.SETTINGS['primary_circle_alt_only'] = False
+        input_handler.onKeyDown(KeyEvent(56, True))
+        input_handler.onKeyUp(KeyEvent(56, False))
+        self.assertEqual(lookups, [])
+
+        self.config.SETTINGS['alternative_circle_alt_only'] = True
+        input_handler.onKeyDown(KeyEvent(56, True))
+        self.assertEqual(lookups, [])
+        self.config.SETTINGS['primary_circle_alt_only'] = True
+        self.assertTrue(plugin._CustomCirclesPlugin__shouldActivateExtraCircle(0))
+        del lookups[:]
+        input_handler.onKeyUp(KeyEvent(56, False))
+        self.assertEqual(plugin.active_calls, [(101, False)])
+        self.assertEqual(lookups, [])
+        del plugin.active_calls[:]
+
+        input_handler.onKeyDown(KeyEvent(56, True))
+        self.assertEqual(lookups, [True])
+        input_handler.onKeyDown(KeyEvent(184, True))
+        input_handler.onKeyUp(KeyEvent(56, False))
+        self.assertEqual(plugin.active_calls, [(101, True)])
+        self.assertEqual(lookups, [True])
+
+        input_handler.onKeyUp(KeyEvent(184, False))
+        self.assertEqual(plugin.active_calls[-1], (101, False))
+        self.assertFalse(any(entry_id == 202 for entry_id, _ in plugin.active_calls))
+
+        plugin.stop()
+        self.assertEqual(input_handler.onKeyDown.handlers, [])
+        self.assertEqual(input_handler.onKeyUp.handlers, [])
 
     def test_native_invoke_wrapper_stops_intercepting_after_restore(self):
         self.load_native_module()
@@ -668,6 +789,8 @@ class HookTests(unittest.TestCase):
 
         for fail_postmortem, fail_respawn in ((True, False), (False, True), (True, True)):
             plugin = plugin_class.__new__(plugin_class)
+            plugin._CustomCirclesPlugin__inputHandler = None
+            plugin._CustomCirclesPlugin__altKeysDown = set()
             plugin._CustomCirclesPlugin__entryIDs = [1]
             plugin._CustomCirclesPlugin__nativeEntryIDs = [2]
             plugin._CustomCirclesPlugin__nativeInitialized = [True]
