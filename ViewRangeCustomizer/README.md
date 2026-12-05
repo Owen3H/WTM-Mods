@@ -1,5 +1,5 @@
-# World of Tanks - View Range Customizer
-Mod for World of Tanks that changes only the visual appearance of minimap view-range circles and can add up to three additional visual circles. 
+# View Range Customizer (VRC)
+Mod for World of Tanks that changes only the visual appearance of minimap view-range circles and can add up to three additional visual circles.
 
 Settings are changed through **Aslain's Mod Menu**, including the mod's enabled switch.
 
