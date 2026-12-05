@@ -243,7 +243,7 @@ def build_settings_template(values=None):
             _checkbox_control('Display only under ALT key', alt_only_key, values[alt_only_key]),
             _color_choice_control(color_key, color_with_opacity(values[color_key], values[opacity_key])),
             _slider_control(distance_key, values[distance_key]),
-            _create_empty_control(50)
+            _create_empty_control(75)
         ])
     #endregion
  
