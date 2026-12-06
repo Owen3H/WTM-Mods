@@ -880,7 +880,7 @@ class HookTests(unittest.TestCase):
         self.assertEqual(
             set(localization.SUPPORTED_LANGUAGES),
             set(('en', 'uk', 'ja', 'es', 'pl', 'it', 'fr', 'de')))
-        self.assertEqual(set(translator_template), english_keys)
+        self.assertEqual(translator_template, localization._TRANSLATIONS['en'])
         for language in localization.SUPPORTED_LANGUAGES:
             self.assertEqual(set(localization._TRANSLATIONS[language]), english_keys)
 

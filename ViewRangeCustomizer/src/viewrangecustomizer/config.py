@@ -156,15 +156,16 @@ def _header_control(text, tooltip=None):
     if tooltip is None: return {'type': 'Label', 'text': text}
     return {'type': 'Label', 'text': text, 'tooltip': tooltip}
 
-def _checkbox_control(text, var_name, value):
+def _checkbox_control(text, var_name, value, tooltip=None):
     if templates is None: return {
         'type': 'CheckBox',
         'text': text,
         'value': value,
         'varName': var_name,
+        'tooltip': tooltip,
     }
 
-    return templates.createCheckbox(text, var_name, value)
+    return templates.createCheckbox(text, var_name, value, tooltip=tooltip)
 
 
 def _slider_control(var_name, value):
@@ -234,8 +235,9 @@ def build_settings_template(values=None):
 
     toggle = _checkbox_control(
         i18n.text('enable_custom_styles'), 'use_custom_marker_options',
-        values['replace_wot_circle_markers'])
-    native_style_sections = [toggle, _create_empty_control(30)] + native_circle_sections
+        values['replace_wot_circle_markers'],
+        i18n.text('enable_custom_styles_tooltip'))
+    native_style_sections = [toggle, _create_empty_control(45)] + native_circle_sections
     #endregion
 
     #region Custom Circles Tab
@@ -253,7 +255,7 @@ def build_settings_template(values=None):
             _checkbox_control(i18n.text('alt_only'), alt_only_key, values[alt_only_key]),
             _color_choice_control(color_key, color_with_opacity(values[color_key], values[opacity_key])),
             _slider_control(distance_key, values[distance_key]),
-            _create_empty_control(75)
+            _create_empty_control(85)
         ])
     #endregion
  
