@@ -17,6 +17,7 @@ _logger = logging.getLogger(__name__)
 _settings_registered = False
 _settings_api = None
 _reset_hooked = {}
+_language_hooked = {}
 
 _hooks = {}
 
@@ -105,6 +106,30 @@ def _register_reset_callback(api):
     except Exception as error:
         print(config.TAG + 'Could not register reset callback: ' + str(error))
 
+def _register_language_callback(api):
+    if id(api) in _language_hooked:
+        return
+    if not hasattr(api, 'onMenuLanguageChanged'):
+        return
+    _language_hooked[id(api)] = api
+    try:
+        api.onMenuLanguageChanged += _on_menu_language_changed
+    except Exception as error:
+        _language_hooked.pop(id(api), None)
+        print(config.TAG + 'Could not register menu language callback: ' + str(error))
+
+def _get_menu_language(api):
+    get_language = getattr(api, 'getMenuLanguage', None)
+    if callable(get_language):
+        return get_language()
+    return 'en'
+
+def _on_menu_language_changed(language):
+    if not _settings_registered:
+        return
+    config.set_menu_language(language)
+    _update_settings_template(_settings_api)
+
 def _register_settings():
     """Register the mod's settings with Aslain's Mod Menu, if available."""
     global _settings_registered, _settings_api
@@ -116,6 +141,7 @@ def _register_settings():
         print(config.TAG + 'Aslain\'s Mod Menu not found; using built-in defaults')
         return
 
+    config.set_menu_language(_get_menu_language(api))
     get_settings = getattr(api, 'getModSettings', None)
     if not callable(get_settings):
         print(config.TAG + 'Aslain\'s Mod Menu was unable to load saved settings')
@@ -131,6 +157,9 @@ def _register_settings():
         return
 
     _settings_api = api
+    register_languages = getattr(api, 'registerLanguages', None)
+    if callable(register_languages):
+        register_languages(config.MOD_ID, list(config.SUPPORTED_LANGUAGES))
     registered_settings = set_template(config.MOD_ID, settings_template, _on_settings_changed)
     if not isinstance(registered_settings, dict):
         print(config.TAG + 'Aslain\'s Mod Menu did not return registered settings')
@@ -156,6 +185,7 @@ def _register_settings():
     markerplugin.refresh_native_circles()
     _restore_template_defaults(api)
     _register_reset_callback(api)
+    _register_language_callback(api)
     _settings_registered = True
     _settings_api = api
     print(config.TAG + 'Registered settings with Mod Settings menu')
@@ -182,6 +212,15 @@ def _unregister_settings():
             del _reset_hooked[api_id]
         except Exception as error:
             print(config.TAG + 'Could not unregister reset callback: ' + str(error))
+
+    for api_id, language_api in list(_language_hooked.items()):
+        if api_id != id(api):
+            continue
+        try:
+            language_api.onMenuLanguageChanged -= _on_menu_language_changed
+            del _language_hooked[api_id]
+        except Exception as error:
+            print(config.TAG + 'Could not unregister menu language callback: ' + str(error))
    
     _settings_registered = False
     _settings_api = None

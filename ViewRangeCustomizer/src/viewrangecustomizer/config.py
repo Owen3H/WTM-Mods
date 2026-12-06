@@ -8,6 +8,8 @@ try:
 except ImportError:
     templates = None
 
+from gui.mods.viewrangecustomizer import i18n  # pyright: ignore[reportMissingImports]
+
 try:
     _NUMBER_TYPES = (int, long, float) # type: ignore
 except NameError:
@@ -123,6 +125,12 @@ EXTRA_CIRCLE_ALT_ONLY_SETTING_KEYS = (
 
 #region Menu Control Definitions
 
+SUPPORTED_LANGUAGES = i18n.SUPPORTED_LANGUAGES
+
+def set_menu_language(language):
+    i18n.set_language(language)
+
+
 def menu_settings(values):
     result = dict(values)
     result['use_custom_marker_options'] = values['replace_wot_circle_markers']
@@ -160,7 +168,7 @@ def _checkbox_control(text, var_name, value):
 
 
 def _slider_control(var_name, value):
-    text = 'Distance (meters)'
+    text = i18n.text('distance')
     minimum, maximum, step = 50, int(AOI.VEHICLE_CIRCULAR_AOI_RADIUS), 5
     if templates is None: return {
         'type': 'Slider',
@@ -177,7 +185,7 @@ def _slider_control(var_name, value):
 
 
 def _color_choice_control(var_name, value):
-    text = 'RGBA Style'
+    text = i18n.text('rgba_style')
     if templates is None: return {
         'type': 'ColorChoice',
         'text': text,
@@ -212,10 +220,10 @@ def build_settings_template(values=None):
     #region Native Circles Tab
     native_circle_sections = []
     native_circle_headers = (
-        ('Draw Range (565m)', 'The view range tanks stop rendering at. Only applies when "Enable custom styles" is toggled on.'),
-        ('Max View Range (445m)', 'The maximum view range circle. Only applies when "Enable custom styles" is toggled on.'),
-        ('Variable View Range', 'The current vehicle view range. Only applies when "Enable custom styles" is toggled on.'),
-        ('Min/Proxy (50m)', 'The proxy spotting view range circle. Only applies when "Enable custom styles" is toggled on.'),
+        (i18n.text('draw_range'), i18n.text('draw_range_tooltip')),
+        (i18n.text('max_view_range'), i18n.text('max_view_range_tooltip')),
+        (i18n.text('variable_view_range'), i18n.text('variable_view_range_tooltip')),
+        (i18n.text('min_spotting_range'), i18n.text('min_spotting_range_tooltip')),
     )
     for (circle_name, tooltip), (_, color_key, opacity_key) in zip(native_circle_headers, NATIVE_CIRCLE_SETTING_KEYS):
         native_circle_sections.extend([
@@ -224,23 +232,25 @@ def build_settings_template(values=None):
             _create_empty_control(15)
         ])
 
-    toggle = _checkbox_control('Enable custom styles', 'use_custom_marker_options', values['replace_wot_circle_markers'])
+    toggle = _checkbox_control(
+        i18n.text('enable_custom_styles'), 'use_custom_marker_options',
+        values['replace_wot_circle_markers'])
     native_style_sections = [toggle, _create_empty_control(30)] + native_circle_sections
     #endregion
 
     #region Custom Circles Tab
     custom_circle_sections = []
     circle_headers = (
-        ('Primary', 'Configure the first extra circle added by this mod.'),
-        ('Secondary', 'Configure the second extra view range circle added by this mod.'),
-        ('Alternative', 'Configure the third extra view range circle added by this mod.'),
+        (i18n.text('primary'), i18n.text('primary_tooltip')),
+        (i18n.text('secondary'), i18n.text('secondary_tooltip')),
+        (i18n.text('alternative'), i18n.text('alternative_tooltip')),
     )
     for (circle_name, tooltip), (enabled_key, distance_key, color_key, opacity_key), alt_only_key in zip(
             circle_headers, EXTRA_CIRCLE_SETTING_KEYS, EXTRA_CIRCLE_ALT_ONLY_SETTING_KEYS):
         custom_circle_sections.extend([
             _header_control(circle_name, tooltip),
-            _checkbox_control('Enabled', enabled_key, values[enabled_key]),
-            _checkbox_control('Display only under ALT key', alt_only_key, values[alt_only_key]),
+            _checkbox_control(i18n.text('enabled'), enabled_key, values[enabled_key]),
+            _checkbox_control(i18n.text('alt_only'), alt_only_key, values[alt_only_key]),
             _color_choice_control(color_key, color_with_opacity(values[color_key], values[opacity_key])),
             _slider_control(distance_key, values[distance_key]),
             _create_empty_control(75)
@@ -252,8 +262,8 @@ def build_settings_template(values=None):
         'modAuthor': MOD_AUTHOR,
         'modVersion': MOD_VERSION,
         'enabled': values.get('enabled', True),
-        'column1': _controls_in_tab(native_style_sections, 'Native Circles'),
-        'column2': _controls_in_tab(custom_circle_sections, 'Extra Circles'),
+        'column1': _controls_in_tab(native_style_sections, i18n.text('tab_native')),
+        'column2': _controls_in_tab(custom_circle_sections, i18n.text('tab_extra')),
     }
 
 SETTINGS_TEMPLATE = build_settings_template()

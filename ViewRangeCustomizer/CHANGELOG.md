@@ -1,3 +1,8 @@
+# v1.1.0
+- Added new ALT key visibility toggle to each extra circle option within the mod menu.
+- Improved the look and intuitiveness of the menu by splitting related settings into their own tabs.
+- Implemented i18n translation support to the Mod Menu settings. Includes English, Ukrainian, Japanese, Spanish, Polish, Italian, French and German.
+
 # v1.0.3
 - Update to 2.4.2.1
 - Fixed edge case where a mod error would not give back minimap control to WoT and left the map uninitialized and unusable.

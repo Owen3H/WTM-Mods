@@ -1,6 +1,8 @@
+# coding: utf-8
 from __future__ import absolute_import
 
 import imp
+import json
 import os
 import sys
 import types
@@ -56,6 +58,8 @@ class HookTests(unittest.TestCase):
         self.config.build_settings_template = lambda values=None: {}
         self.config.menu_settings = lambda values: values
         self.config.normalize_settings = lambda values: values
+        self.config.SUPPORTED_LANGUAGES = ('de', 'en', 'es', 'fr', 'it', 'ja', 'pl', 'uk')
+        self.config.set_menu_language = lambda language: None
 
         self.native_installs = []
         self.markerplugin = self.add_module('gui.mods.viewrangecustomizer.markerplugin')
@@ -104,6 +108,7 @@ class HookTests(unittest.TestCase):
         api = type('SettingsAPI', (object,), {})()
         api.onSettingsChanged = Event()
         api.onResetMod = Event()
+        api.onMenuLanguageChanged = Event()
         api.getModSettings = lambda linkage, template: None
         api.setModTemplate = set_template
         menu.g_modsSettingsApi = api
@@ -830,6 +835,62 @@ class HookTests(unittest.TestCase):
         self.assertEqual(api.onSettingsChanged.handlers, [])
         self.assertIsNone(self.mod._settings_api)
         self.assertIn(self.config.MOD_ID, self.component_class()._setupPlugins('active'))
+
+    def test_menu_language_change_reloads_translated_template(self):
+        languages = []
+        registered_languages = []
+        reloaded = []
+
+        def register(linkage, template, callback):
+            api.onSettingsChanged += callback
+            return {}
+
+        api = self.add_settings_api(register)
+        api.getMenuLanguage = lambda: 'uk'
+        api.registerLanguages = lambda linkage, values: registered_languages.append(
+            (linkage, values))
+        api.setModDefaults = lambda linkage, defaults: None
+        api.reloadModTemplate = lambda linkage, template: reloaded.append(
+            (linkage, template))
+        self.config.set_menu_language = languages.append
+        self.config.build_settings_template = lambda values=None: {'language': languages[-1]}
+
+        self.mod.init()
+        api.onMenuLanguageChanged('ja')
+
+        self.assertEqual(languages, ['uk', 'ja'])
+        self.assertEqual(
+            registered_languages,
+            [(self.config.MOD_ID, list(self.config.SUPPORTED_LANGUAGES))])
+        self.assertEqual(reloaded, [(self.config.MOD_ID, {'language': 'ja'})])
+        self.assertEqual(api.onMenuLanguageChanged.handlers,
+                         [self.mod._on_menu_language_changed])
+
+        self.mod.fini()
+        self.assertEqual(api.onMenuLanguageChanged.handlers, [])
+
+    def test_translation_catalogues_are_complete_and_fall_back_to_english(self):
+        localization = imp.load_source(
+            'test_viewrangecustomizer_i18n',
+            os.path.join(ROOT, 'src', 'viewrangecustomizer', 'i18n.py'))
+        english_keys = set(localization._TRANSLATIONS['en'])
+        with open(os.path.join(ROOT, 'i18n.template.json'), 'r') as stream:
+            translator_template = json.load(stream)
+
+        self.assertEqual(
+            set(localization.SUPPORTED_LANGUAGES),
+            set(('en', 'uk', 'ja', 'es', 'pl', 'it', 'fr', 'de')))
+        self.assertEqual(set(translator_template), english_keys)
+        for language in localization.SUPPORTED_LANGUAGES:
+            self.assertEqual(set(localization._TRANSLATIONS[language]), english_keys)
+
+        localization.set_language('ja')
+        self.assertNotEqual(localization.text('alt_only'), 'Show only on ALT key')
+        localization.set_language('fr-CA')
+        self.assertEqual(localization.text('enabled'), u'Activé')
+        localization.set_language('unsupported')
+        self.assertEqual(localization.text('alt_only'), 'Show only on ALT key')
+        sys.modules.pop('test_viewrangecustomizer_i18n', None)
 
     def test_settings_failure_after_loading_restores_previous_values(self):
         self.config.SETTINGS.update({'enabled': True})

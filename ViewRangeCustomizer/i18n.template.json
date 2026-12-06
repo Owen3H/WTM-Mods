@@ -1,0 +1,23 @@
+{
+  "tab_native": "Native Circles",
+  "tab_extra": "Extra Circles",
+  "distance": "Distance (meters)",
+  "rgba_style": "RGBA Style",
+  "enable_custom_styles": "Enable custom styles",
+  "enabled": "Enabled",
+  "alt_only": "Show only on ALT key",
+  "draw_range": "Draw Range (565m)",
+  "draw_range_tooltip": "The view range tanks stop rendering at. Only applies when \"Enable custom styles\" is toggled on.",
+  "max_view_range": "Max View Range (445m)",
+  "max_view_range_tooltip": "The maximum view range circle. Only applies when \"Enable custom styles\" is toggled on.",
+  "variable_view_range": "Variable View Range",
+  "variable_view_range_tooltip": "The current vehicle view range. Only applies when \"Enable custom styles\" is toggled on.",
+  "min_spotting_range": "Min/Proxy (50m)",
+  "min_spotting_range_tooltip": "The proxy spotting view range circle. Only applies when \"Enable custom styles\" is toggled on.",
+  "primary": "Primary",
+  "primary_tooltip": "Configure the first extra circle added by this mod.",
+  "secondary": "Secondary",
+  "secondary_tooltip": "Configure the second extra view range circle added by this mod.",
+  "alternative": "Alternative",
+  "alternative_tooltip": "Configure the third extra view range circle added by this mod."
+}

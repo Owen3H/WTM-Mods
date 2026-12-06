@@ -26,3 +26,19 @@ Contains an extra circle (pink) at 400m and a customized draw range circle (deep
 ![Customized minimap](media/minimap_example.png)
 
 </details>
+
+# Contribution
+
+## Translations
+The Mod Menu currently supports 🇬🇧 🇺🇦 🇯🇵 🇪🇸 🇵🇱 🇮🇹 🇫🇷 🇩🇪.\
+To help contribute in adding another language:
+
+1. Copy [`i18n.template.json`](i18n.template.json) and translate every value. Keep every JSON key unchanged and preserve any placeholders exactly.
+1. Either:
+    >- Open an issue and attach the completed JSON translation.
+
+    >**OR**:
+
+    >- Open a pull request that adds a new dictionary to `_TRANSLATIONS` in `src/viewrangecustomizer/i18n.py`, using the language code as its key and keeping the same keys as the English dictionary.
+
+Do not edit key names, change the JSON structure, or leave values in English.

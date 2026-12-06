@@ -21,6 +21,7 @@ Visit the AGENTS.md file within each mod to guide you when developing any of the
 - Always adhere to the modding guide (https://modding.wot-tools.dev) when working in any mod project in this repo. You do not have to use it in every turn or situation, but is highly recommended if there is any doubt about safety, performance, conventions or potential bugs. However, it must ALWAYS be used when implementing a new feature, fix or internal hook/teardown/init changes. 
 - Always adhere to the WoT modding rules (https://worldoftanks.eu/en/content/guide/fair-play/prohibited-mods/) when changing or adding features within a mod to ensure every mod in this repo is legal. Never make workarounds, always let the user know if something is prohibited.
 - Warn the user when a settings key has been changed from a previous name and may break existing configs when the mod is updated. Remind them of the `settingsVersion` property of Aslain's Mod Menu and its purpose.
+- When a Mod Menu label, tooltip, tab, setting name, key, or any setting relating to the Mod Menu is added or changed, ENSURE update all related localization sources: runtime Python, translator JSON, and existing tests.
 
 ## Testing
 - Only use `bun run validate` and `bun run compile`, never "test" or "package". When tests have ran, always tell the user how many passed/max.
