@@ -8,6 +8,7 @@ from gui import InputHandler
 from gui.Scaleform.daapi.view.battle.shared.minimap import common, settings
 from gui.battle_control import matrix_factory
 from gui.mods.viewrangecustomizer import config # pyright: ignore[reportMissingImports]
+from messenger import MessengerEntry
 
 _logger = logging.getLogger(__name__)
 _ALT_KEYS = (Keys.KEY_LALT, Keys.KEY_RALT)
@@ -257,8 +258,9 @@ class CustomCirclesPlugin(common.SimplePlugin):
             self.__inputHandler.onKeyUp += self.__handleKeyEvent
         else:
             _logger.error(config.TAG + 'Keyboard input handler is unavailable')
-        self.__altKeysDown = set(
-            key for key in _ALT_KEYS if BigWorld.isKeyDown(key))
+        self.__altKeysDown.clear()
+        if not MessengerEntry.g_instance.gui.isFocused():
+            self.__altKeysDown = set(key for key in _ALT_KEYS if BigWorld.isKeyDown(key))
         self.__vehicleStateCtrl = self.sessionProvider.shared.vehicleState
         if self.__vehicleStateCtrl is not None:
             self.__vehicleStateCtrl.onPostMortemSwitched += self.__onPostMortemSwitched
@@ -320,6 +322,7 @@ class CustomCirclesPlugin(common.SimplePlugin):
         vehicleInfo = self.__getVehicleInfo()
         spectator_mode = _is_spectator_mode(self)
         if spectator_mode or vehicleInfo is None or self.__isObserver(vehicleInfo):
+            self.__altKeysDown.clear()
             # The stock minimap owns visibility while spectating or dead.
             for index in range(len(self.__entryIDs)):
                 self.__removeMarker(index)
@@ -389,23 +392,29 @@ class CustomCirclesPlugin(common.SimplePlugin):
         return (vehicleInfo is not None and not self.__isObserver(vehicleInfo) and self.__isAlive(vehicleInfo))
 
     def __handleKeyEvent(self, event):
-        if event.key not in _ALT_KEYS: return
-        
-        was_alt_visible = bool(self.__altKeysDown)
-        if event.isKeyDown(): self.__altKeysDown.add(event.key)
-        else: self.__altKeysDown.discard(event.key)
-        is_alt_visible = bool(self.__altKeysDown)
-        if was_alt_visible == is_alt_visible: return
+        try:
+            if event.key not in _ALT_KEYS and not self.__altKeysDown: return
+            if _is_spectator_mode(self): return
 
-        alt_entries = [
-            (index, entryID) for index, entryID in enumerate(self.__entryIDs)
-            if entryID is not None and config.SETTINGS[config.EXTRA_CIRCLE_ALT_ONLY_SETTING_KEYS[index]]
-        ]
-        if not alt_entries: return
+            was_alt_visible = bool(self.__altKeysDown)
+            if MessengerEntry.g_instance.gui.isFocused(): self.__altKeysDown.clear()
+            elif event.key not in _ALT_KEYS: return
+            elif event.isKeyDown(): self.__altKeysDown.add(event.key)
+            else: self.__altKeysDown.discard(event.key)
+            is_alt_visible = bool(self.__altKeysDown)
+            if was_alt_visible == is_alt_visible: return
 
-        vehicleInfo = self.__getVehicleInfo() if is_alt_visible else None
-        for index, entryID in alt_entries:
-            self._setActive(entryID, self.__shouldActivateExtraCircle(index, vehicleInfo))
+            alt_entries = [
+                (index, entryID) for index, entryID in enumerate(self.__entryIDs)
+                if entryID is not None and config.SETTINGS[config.EXTRA_CIRCLE_ALT_ONLY_SETTING_KEYS[index]]
+            ]
+            if not alt_entries: return
+
+            vehicleInfo = self.__getVehicleInfo() if is_alt_visible else None
+            for index, entryID in alt_entries:
+                self._setActive(entryID, self.__shouldActivateExtraCircle(index, vehicleInfo))
+        except Exception:
+            _logger.exception(config.TAG + 'Could not update ALT circle visibility')
 
     def __addMarker(self, index):
         """Create and draw one user-configured extra circle."""
@@ -633,12 +642,14 @@ class CustomCirclesPlugin(common.SimplePlugin):
 
     def __onPostMortemSwitched(self, noRespawnPossible, respawnAvailable):
         """Hide all mod entries when the controlled vehicle dies."""
+        self.__altKeysDown.clear()
         for entryID in self.__entryIDs + self.__nativeEntryIDs:
             if entryID is not None:
                 self._setActive(entryID, False)
 
     def __onRespawnBaseMoving(self):
         """Reactivate configured entries after respawn, unless the mod is disabled."""
+        self.__altKeysDown.clear()
         random_battle = _is_random_battle(self._arenaVisitor)
         if (not config.SETTINGS['enabled'] or not random_battle or _is_spectator_mode(self)):
             return

@@ -126,16 +126,21 @@ class HookTests(unittest.TestCase):
             'onKeyDown': Event(),
             'onKeyUp': Event(),
         })()
+        self.add_module('messenger', package=True)
+        messenger_entry = self.add_module('messenger.MessengerEntry')
+        messenger_entry.g_instance = type('MessengerEntry', (object,), {
+            'gui': type('MessengerGUI', (object,), {
+                'isFocused': lambda instance: False,
+            })(),
+        })()
         for name in (
                 'gui.battle_control',
                 'gui.Scaleform.daapi.view.battle.shared.minimap.common',
                 'gui.Scaleform.daapi.view.battle.shared.minimap.settings'):
             self.add_module(name, package=name.endswith('battle_control'))
         minimap = sys.modules['gui.Scaleform.daapi.view.battle.shared.minimap']
-        minimap.common = sys.modules[
-            'gui.Scaleform.daapi.view.battle.shared.minimap.common']
-        minimap.settings = sys.modules[
-            'gui.Scaleform.daapi.view.battle.shared.minimap.settings']
+        minimap.common = sys.modules['gui.Scaleform.daapi.view.battle.shared.minimap.common']
+        minimap.settings = sys.modules['gui.Scaleform.daapi.view.battle.shared.minimap.settings']
         class SimplePlugin(object):
             def __init__(self, parent):
                 self._parentObj = parent
@@ -146,6 +151,9 @@ class HookTests(unittest.TestCase):
 
             def stop(self):
                 pass
+
+            def updateControlMode(self, mode, vehicle_id):
+                self._ctrlMode = mode
 
             def _setActive(self, entry_id, active):
                 self.active_calls.append((entry_id, active))
@@ -355,9 +363,85 @@ class HookTests(unittest.TestCase):
         self.assertEqual(plugin.active_calls[-1], (101, False))
         self.assertFalse(any(entry_id == 202 for entry_id, _ in plugin.active_calls))
 
+        errors = []
+        later_events = []
+        self.native_module._logger = type('Logger', (object,), {
+            'exception': lambda instance, message: errors.append(message),
+        })()
+
+        def fail_vehicle_lookup():
+            raise RuntimeError('vehicle lookup failed')
+
+        plugin._CustomCirclesPlugin__getVehicleInfo = fail_vehicle_lookup
+        input_handler.onKeyDown += later_events.append
+        event = KeyEvent(56, True)
+        input_handler.onKeyDown(event)
+        self.assertEqual(later_events, [event])
+        self.assertEqual(len(errors), 1)
+
+        plugin._CustomCirclesPlugin__getVehicleInfo = get_vehicle_info
+        input_handler.onKeyUp(KeyEvent(56, False))
+        input_handler.onKeyDown(KeyEvent(56, True))
+        self.assertEqual(plugin.active_calls[-1], (101, True))
+        input_handler.onKeyDown -= later_events.append
+
+        chat_focused = [True]
+        messenger = sys.modules['messenger.MessengerEntry'].g_instance
+        messenger.gui.isFocused = lambda: chat_focused[0]
+        input_handler.onKeyDown(KeyEvent(33, True))
+        self.assertFalse(plugin._CustomCirclesPlugin__altKeysDown)
+        self.assertEqual(plugin.active_calls[-1], (101, False))
+        active_calls = list(plugin.active_calls)
+        input_handler.onKeyDown(KeyEvent(56, True))
+        input_handler.onKeyUp(KeyEvent(56, False))
+        self.assertEqual(plugin.active_calls, active_calls)
+        self.assertFalse(plugin._CustomCirclesPlugin__altKeysDown)
+        chat_focused[0] = False
+        input_handler.onKeyDown(KeyEvent(56, True))
+        self.assertEqual(plugin.active_calls[-1], (101, True))
+        chat_focused[0] = True
+        input_handler.onKeyUp(KeyEvent(56, False))
+        self.assertFalse(plugin._CustomCirclesPlugin__altKeysDown)
+        self.assertEqual(plugin.active_calls[-1], (101, False))
+        chat_focused[0] = False
+        input_handler.onKeyDown(KeyEvent(56, True))
+
+        plugin._CustomCirclesPlugin__onPostMortemSwitched(False, True)
+        self.assertEqual(plugin.active_calls[-2:], [(101, False), (202, False)])
+        self.assertFalse(plugin._CustomCirclesPlugin__altKeysDown)
+        input_handler.onKeyDown(KeyEvent(56, True))
+        self.assertEqual(plugin.active_calls[-1], (101, True))
+
+        matrix_factory = sys.modules['gui.battle_control.matrix_factory']
+        matrix_factory.makeAttachedVehicleMatrix = lambda: None
+        plugin._setMatrix = lambda entry_id, matrix: None
+        plugin._delEntry = lambda entry_id: None
+        self.config.SETTINGS['show_alternative_circle'] = False
+        plugin._CustomCirclesPlugin__onRespawnBaseMoving()
+        self.assertFalse(plugin._CustomCirclesPlugin__altKeysDown)
+        self.assertIn((101, False), plugin.active_calls[-2:])
+        input_handler.onKeyDown(KeyEvent(56, True))
+        self.assertEqual(plugin.active_calls[-1], (101, True))
+
+        plugin._isInPostmortemMode = lambda: plugin._ctrlMode == 'spectator'
+        plugin.updateControlMode('spectator', 1)
+        self.assertFalse(plugin._CustomCirclesPlugin__altKeysDown)
+        input_handler.onKeyDown(KeyEvent(56, True))
+        self.assertFalse(plugin._CustomCirclesPlugin__altKeysDown)
+
+        plugin._CustomCirclesPlugin__entryIDs = [101, 202, None]
+        plugin._ctrlMode = 'active'
+        input_handler.onKeyDown(KeyEvent(56, True))
+        self.assertEqual(plugin.active_calls[-1], (101, True))
         plugin.stop()
+        self.assertFalse(plugin._CustomCirclesPlugin__altKeysDown)
         self.assertEqual(input_handler.onKeyDown.handlers, [])
         self.assertEqual(input_handler.onKeyUp.handlers, [])
+        chat_focused[0] = True
+        sys.modules['BigWorld'].isKeyDown = lambda key: key == 56
+        plugin.start()
+        self.assertFalse(plugin._CustomCirclesPlugin__altKeysDown)
+        plugin.stop()
 
     def test_native_invoke_wrapper_stops_intercepting_after_restore(self):
         self.load_native_module()

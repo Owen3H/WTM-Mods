@@ -230,14 +230,14 @@ def build_settings_template(values=None):
         native_circle_sections.extend([
             _header_control(circle_name, tooltip),
             _color_choice_control(color_key, color_with_opacity(values[color_key], values[opacity_key])),
-            _create_empty_control(15)
+            _create_empty_control(20)
         ])
 
     toggle = _checkbox_control(
         i18n.text('enable_custom_styles'), 'use_custom_marker_options',
         values['replace_wot_circle_markers'],
         i18n.text('enable_custom_styles_tooltip'))
-    native_style_sections = [toggle, _create_empty_control(45)] + native_circle_sections
+    native_style_sections = [toggle, _create_empty_control(10)] + native_circle_sections
     #endregion
 
     #region Custom Circles Tab
@@ -258,7 +258,7 @@ def build_settings_template(values=None):
             _create_empty_control(85)
         ])
     #endregion
- 
+    
     return {
         'modDisplayName': 'View Range Customizer',
         'modAuthor': MOD_AUTHOR,
