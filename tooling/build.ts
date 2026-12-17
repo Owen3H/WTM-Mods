@@ -221,10 +221,32 @@ export function runBuild(config: BuildConfig, command?: BuildCommand): void {
             ["py", "-3", "-B", "-m", "unittest", "discover", "-s", "tests"],
             ...(config.extraValidation || []),
         ]
-        for (const command of commands) {
-            const result = Bun.spawnSync(command, { cwd: PROJECT_DIR, stdout: "inherit", stderr: "inherit" })
-            if (result.exitCode !== 0) throw new Error("Validation failed with exit code " + result.exitCode)
+        const decoder = new TextDecoder()
+        let passedTests = 0
+        for (const [index, command] of commands.entries()) {
+            const result = Bun.spawnSync(command, { cwd: PROJECT_DIR, stdout: "pipe", stderr: "pipe" })
+            const output = decoder.decode(result.stdout) + decoder.decode(result.stderr)
+            const visibleOutput = output.replace(/^OK\r?\n?/gm, "")
+            if (visibleOutput) process.stdout.write(visibleOutput.endsWith("\n") ? visibleOutput : visibleOutput + "\n")
+
+            const unittestMatch = output.match(/Ran (\d+) tests? in /g)
+            if (unittestMatch) {
+                passedTests += unittestMatch.reduce((total, match) => {
+                    return total + Number(match.match(/\d+/)?.[0] || 0)
+                }, 0)
+            }
+
+            const bunMatches = [...output.replace(/\x1b\[[0-9;]*m/g, "").matchAll(/^\s*(\d+)\s+pass\s*$/gm)]
+            for (const match of bunMatches) passedTests += Number(match[1])
+
+            if (result.exitCode !== 0) {
+                console.log(`\x1b[31mValidation failed: check ${index + 1}/${commands.length} (exit code ${result.exitCode})\x1b[0m`)
+                process.exitCode = result.exitCode
+                return
+            }
         }
+        const total = passedTests > 0 ? `${passedTests}/${passedTests} tests` : `${commands.length}/${commands.length} checks`
+        console.log(`\x1b[32mValidation passed: ${total}\x1b[0m`)
     }
 
     function testInGame(): void {
