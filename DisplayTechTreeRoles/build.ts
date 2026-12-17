@@ -3,6 +3,6 @@ export { PACKAGE_SCRIPT } from "../tooling/build"
 
 if (import.meta.main) runBuild({
     projectDir: import.meta.dir,
-    gameVersion: "2.4.2.1",
+    gameVersion: "2.4.2.2",
     extraValidation: [["bun", "test", "tests/renderer.test.ts"]],
 })
