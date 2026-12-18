@@ -109,15 +109,25 @@
                 icon.setAttribute('data-test-id', id + '-role-icon');
             }
             const bottom = role.roleIconPosition === 'bottom';
+            const color = role.roleIconColor || 'FFB34D';
+            const opacity = typeof role.roleIconOpacity === 'number' ? role.roleIconOpacity : 100;
+            const iconUrl = 'url("' + role.roleIcon + '")';
             const style = {
                 position: 'absolute', left: '50%',
                 top: bottom ? '100%' : '0px',
                 marginTop: (bottom ? role.roleIconMargin : -(role.roleIconSize + role.roleIconMargin)) + 'px',
                 width: role.roleIconSize + 'px', height: role.roleIconSize + 'px',
                 transform: 'translateX(-50%)',
-                backgroundImage: 'url("' + role.roleIcon + '")',
+                backgroundImage: 'none',
+                backgroundColor: '#' + color,
+                maskImage: iconUrl,
+                maskSize: 'contain', maskRepeat: 'no-repeat', maskPosition: 'center',
+                webkitMaskImage: iconUrl,
+                webkitMaskSize: 'contain', webkitMaskRepeat: 'no-repeat',
+                webkitMaskPosition: 'center',
                 backgroundSize: 'contain', backgroundRepeat: 'no-repeat',
-                backgroundPosition: 'center', pointerEvents: 'none', zIndex: '2'
+                backgroundPosition: 'center', opacity: (opacity / 100).toString(),
+                pointerEvents: 'none', zIndex: '2'
             };
             Object.keys(style).forEach(function (key) { updateStyle(icon, key, style[key]); });
         });
@@ -137,7 +147,12 @@
             typeof role.roleIconSize === 'number' && role.roleIconSize % 1 === 0 &&
             role.roleIconSize >= 8 && role.roleIconSize <= 64 &&
             typeof role.roleIconMargin === 'number' && role.roleIconMargin % 1 === 0 &&
-            (role.roleIconPosition === 'top' || role.roleIconPosition === 'bottom');
+            (role.roleIconPosition === 'top' || role.roleIconPosition === 'bottom') &&
+            (role.roleIconColor === undefined ||
+                (typeof role.roleIconColor === 'string' && /^[0-9A-F]{6}$/i.test(role.roleIconColor))) &&
+            (role.roleIconOpacity === undefined ||
+                (typeof role.roleIconOpacity === 'number' && role.roleIconOpacity % 1 === 0 &&
+                    role.roleIconOpacity >= 0 && role.roleIconOpacity <= 100));
     }
 
     function readPayload() {

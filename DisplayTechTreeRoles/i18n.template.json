@@ -1,0 +1,14 @@
+{
+  "mod_name": "Display Tech Tree Roles",
+  "style": "Style",
+  "style_tooltip": "Controls the role icon colour and transparency.",
+  "color": "Colour (RGB)",
+  "opacity": "Opacity",
+  "sizing_positioning": "Sizing & Positioning",
+  "sizing_positioning_tooltip": "Controls the role icon size and placement around the vehicle image.",
+  "icon_size": "Icon size (px)",
+  "margin": "Margin (px)",
+  "position": "Position",
+  "top": "Top",
+  "bottom": "Bottom"
+}

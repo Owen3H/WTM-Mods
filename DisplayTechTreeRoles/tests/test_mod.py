@@ -46,13 +46,22 @@ class Event(object):
 
 class Templates(object):
     @staticmethod
+    def createLabel(text, tooltip=None):
+        return {'type': 'Label', 'text': text, 'tooltip': tooltip}
+
+    @staticmethod
+    def createColorChoice(text, varName, value, enableAlpha=False):
+        return {'type': 'ColorChoice', 'text': text, 'varName': varName,
+                'value': value, 'alpha': enableAlpha}
+
+    @staticmethod
     def createSlider(text, varName, value, minimum, maximum, step, **kwargs):
-        return {'type': 'Slider', 'varName': varName, 'value': value,
+        return {'type': 'Slider', 'text': text, 'varName': varName, 'value': value,
                 'minimum': minimum, 'maximum': maximum}
 
     @staticmethod
     def createDropdown(text, varName, options, value):
-        return {'type': 'Dropdown', 'varName': varName, 'value': value,
+        return {'type': 'Dropdown', 'text': text, 'varName': varName, 'value': value,
                 'options': [{'label': option} for option in options]}
 
 
@@ -61,7 +70,10 @@ class SettingsAPI(object):
         self.saved = saved
         self.onSettingsChanged = Event()
         self.onResetMod = Event()
+        self.onMenuLanguageChanged = Event()
         self.defaults = None
+        self.language = 'en'
+        self.registered_languages = None
 
     def getModSettings(self, linkage, template):
         return self.saved
@@ -70,7 +82,8 @@ class SettingsAPI(object):
         self.template = template
         self.onSettingsChanged += callback
         result = {'enabled': template['enabled']}
-        result.update((control['varName'], control['value']) for control in template['column1'])
+        result.update((control['varName'], control['value']) for control in template['column1']
+                      if 'varName' in control)
         return result
 
     def updateModSettings(self, linkage, settings):
@@ -78,6 +91,15 @@ class SettingsAPI(object):
 
     def setModDefaults(self, linkage, defaults):
         self.defaults = defaults
+
+    def getMenuLanguage(self):
+        return self.language
+
+    def registerLanguages(self, linkage, languages):
+        self.registered_languages = languages
+
+    def reloadModTemplate(self, linkage, template):
+        self.template = template
 
 
 class HookTests(unittest.TestCase):
@@ -88,6 +110,7 @@ class HookTests(unittest.TestCase):
         mod_package = self.add_module('gui.mods.displaytechtreeroles', package=True)
         setattr(mod_package, '__path__', [os.path.join(ROOT, 'src', 'displaytechtreeroles')])
         for name in ('gui.mods.displaytechtreeroles.config',
+                     'gui.mods.displaytechtreeroles.i18n',
                      'gui.mods.displaytechtreeroles.injection'):
             self.previous_modules[name] = sys.modules.pop(name, None)
         impl = self.add_module('gui.impl', package=True)
@@ -244,11 +267,13 @@ class HookTests(unittest.TestCase):
         self.assertEqual(dumper._getTechTreeNodes(VehicleNode('role_HT_break'), {}),
                          {'original': {}, 'roleIcon': 'img://24x24/role_HT_break',
                           'roleIconSize': defaults['icon_size'], 'roleIconMargin': defaults['margin'],
-                          'roleIconPosition': 'bottom'})
+                          'roleIconPosition': 'bottom', 'roleIconColor': defaults['icon_color'],
+                          'roleIconOpacity': defaults['icon_opacity']})
         self.assertEqual(dumper._getTechTreeNodes(VehicleNode('role_SPG'), {}),
                          {'original': {}, 'roleIcon': 'img://32x32/role_SPG',
                           'roleIconSize': defaults['icon_size'], 'roleIconMargin': defaults['margin'],
-                          'roleIconPosition': 'bottom'})
+                          'roleIconPosition': 'bottom', 'roleIconColor': defaults['icon_color'],
+                          'roleIconOpacity': defaults['icon_opacity']})
         self.assertEqual(dumper._getTechTreeNodes(VehicleNode('NotDefined'), {}),
                          {'original': {}})
         self.mod.fini()
@@ -424,27 +449,45 @@ class HookTests(unittest.TestCase):
 
     def test_saved_settings_live_changes_reset_and_cleanup(self):
         config = self.mod.config
-        self.api.saved = {'enabled': True, 'icon_size': 36, 'margin': config.MARGIN_MAX, 'position': 1}
+        self.api.saved = {
+            'enabled': True, 'icon_color': '00AAFF', 'icon_opacity': 75,
+            'icon_size': 36, 'margin': config.MARGIN_MAX, 'position': 1,
+        }
         original_loading = self.view_class.__dict__['_onLoading']
         original_finalize = self.view_class.__dict__['_finalize']
         self.mod.init()
         self.assertEqual(self.api.saved, self.mod.config.SETTINGS)
         self.assertEqual(self.api.defaults, self.mod.config.DEFAULT_SETTINGS)
-        self.assertEqual(self.api.template['column1'][2]['options'],
+        self.assertEqual([control['text'] for control in self.api.template['column1']
+                          if control['type'] == 'Label'], ['Style', 'Sizing & Positioning'])
+        self.assertTrue(all(control['tooltip'] for control in self.api.template['column1']
+                            if control['type'] == 'Label'))
+        self.assertEqual(self.api.template['column1'][6]['options'],
                          [{'label': 'Top'}, {'label': 'Bottom'}])
+        self.assertEqual(self.api.registered_languages,
+                         ['de', 'en', 'es', 'fr', 'it', 'ja', 'pl', 'uk'])
+        self.api.onMenuLanguageChanged.fire('fr')
+        self.assertEqual([control['text'] for control in self.api.template['column1']
+                          if control['type'] == 'Label'], ['Style', 'Taille et position'])
+        self.assertTrue(all(control['tooltip'] for control in self.api.template['column1']
+                            if control['type'] == 'Label'))
+        self.api.onMenuLanguageChanged.fire('en')
         view = self.view_class()
         self.assertEqual(view._onLoading(), 'loaded')
         data = self.dumper()._getTechTreeNodes(VehicleNode('role_HT_break'), {})
         self.assertEqual((data['roleIconSize'], data['roleIconMargin'], data['roleIconPosition']),
                          (36, config.MARGIN_MAX, 'bottom'))
+        self.assertEqual((data['roleIconColor'], data['roleIconOpacity']), ('00AAFF', 75))
 
         self.api.onSettingsChanged.fire(config.MOD_ID, {
+            'icon_color': '#ff0000', 'icon_opacity': 50,
             'icon_size': 42, 'margin': config.MARGIN_MIN, 'position': 0,
         })
         self.assertEqual(view.redraws, 1)
         data = self.dumper()._getTechTreeNodes(VehicleNode('role_HT_break'), {})
         self.assertEqual((data['roleIconSize'], data['roleIconMargin'], data['roleIconPosition']),
                          (42, config.MARGIN_MIN, 'top'))
+        self.assertEqual((data['roleIconColor'], data['roleIconOpacity']), ('FF0000', 50))
         self.api.onSettingsChanged.fire(self.mod.config.MOD_ID, {'enabled': False})
         self.assertEqual(self.dumper()._getTechTreeNodes(VehicleNode('role_HT_break'), {}),
                          {'original': {}})
@@ -463,13 +506,14 @@ class HookTests(unittest.TestCase):
     def test_invalid_settings_are_ignored_and_logged(self):
         self.mod.init()
         self.api.onSettingsChanged.fire(self.mod.config.MOD_ID, {
+            'icon_color': 'invalid', 'icon_opacity': 101,
             'icon_size': 100, 'margin': float('nan'), 'position': 2, 'enabled': 'yes',
         })
         self.assertEqual(self.mod.config.SETTINGS, self.mod.config.DEFAULT_SETTINGS)
 
     def test_margin_range_and_saved_values(self):
         config = self.mod.config
-        slider = config.settings_template(Templates)['column1'][1]
+        slider = config.settings_template(Templates)['column1'][5]
         minimum, maximum = config.MARGIN_MIN, config.MARGIN_MAX
         self.assertEqual((slider['minimum'], slider['maximum']), (minimum, maximum))
         cases = [(minimum, minimum), (maximum, maximum),
@@ -494,6 +538,8 @@ class HookTests(unittest.TestCase):
         self.assertEqual(data['roleIconSize'], self.mod.config.DEFAULT_SETTINGS['icon_size'])
         self.assertEqual(data['roleIconMargin'], self.mod.config.DEFAULT_SETTINGS['margin'])
         self.assertEqual(data['roleIconPosition'], 'bottom')
+        self.assertEqual(data['roleIconColor'], self.mod.config.DEFAULT_SETTINGS['icon_color'])
+        self.assertEqual(data['roleIconOpacity'], self.mod.config.DEFAULT_SETTINGS['icon_opacity'])
         self.assertFalse(self.mod._settings_registered)
 
     def test_injection_config_matches_packaged_resources(self):

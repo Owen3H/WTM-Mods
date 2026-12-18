@@ -6,6 +6,7 @@ _logger = logging.getLogger(__name__)
 _settings_api = None
 _settings_registered = False
 _reset_registered = False
+_language_registered = False
 
 _active_views = []
 _hooks = {}
@@ -38,7 +39,7 @@ def _on_settings_reset(linkage, defaults):
 
 
 def _register_settings():
-    global _settings_api, _settings_registered, _reset_registered
+    global _settings_api, _settings_registered, _reset_registered, _language_registered
     if _settings_registered:
         return
     try:
@@ -54,6 +55,8 @@ def _register_settings():
         print(config.TAG + 'Aslain Mod Menu cannot register settings')
         return
 
+    get_language = getattr(api, 'getMenuLanguage', None)
+    config.set_menu_language(get_language() if callable(get_language) else 'en')
     template = config.settings_template(templates)
     saved = get_settings(config.MOD_ID, template)
     _settings_api = api
@@ -75,6 +78,12 @@ def _register_settings():
             print(config.TAG + 'Aslain Mod Menu cannot restore saved settings')
     _apply_settings(restored, config.DEFAULT_SETTINGS)
 
+    register_languages = getattr(api, 'registerLanguages', None)
+    if callable(register_languages):
+        register_languages(config.MOD_ID, list(config.SUPPORTED_LANGUAGES))
+    else:
+        print(config.TAG + 'Aslain Mod Menu cannot register supported languages')
+
     set_defaults = getattr(api, 'setModDefaults', None)
     if callable(set_defaults):
         set_defaults(config.MOD_ID, dict(config.DEFAULT_SETTINGS))
@@ -85,11 +94,16 @@ def _register_settings():
         api.onResetMod += _on_settings_reset
     else:
         print(config.TAG + 'Aslain Mod Menu cannot register the reset callback')
+    if hasattr(api, 'onMenuLanguageChanged'):
+        _language_registered = True
+        api.onMenuLanguageChanged += _on_menu_language_changed
+    else:
+        print(config.TAG + 'Aslain Mod Menu cannot register the language callback')
     _settings_registered = True
 
 
 def _unregister_settings():
-    global _settings_api, _settings_registered, _reset_registered
+    global _settings_api, _settings_registered, _reset_registered, _language_registered
     api = _settings_api
     if api is None:
         return
@@ -109,9 +123,31 @@ def _unregister_settings():
                     api.onResetMod -= _on_settings_reset
                 except ValueError:
                     print(config.TAG + 'Aslain Mod Menu reset callback was not registered')
+            if _language_registered:
+                try:
+                    api.onMenuLanguageChanged -= _on_menu_language_changed
+                except ValueError:
+                    print(config.TAG + 'Aslain Mod Menu language callback was not registered')
     finally:
         _settings_api = None
         _reset_registered = False
+        _language_registered = False
+
+
+def _on_menu_language_changed(language):
+    if not _settings_registered:
+        return
+    config.set_menu_language(language)
+    api = _settings_api
+    reload_template = getattr(api, 'reloadModTemplate', None)
+    if callable(reload_template):
+        try:
+            from gui.aslainMenu import templates  # pyright: ignore[reportMissingImports]
+            reload_template(config.MOD_ID, config.settings_template(templates))
+        except Exception:
+            _logger.exception(config.TAG + 'Could not reload translated settings')
+    else:
+        print(config.TAG + 'Aslain Mod Menu cannot reload translated settings')
 
 
 def _make_tech_tree_nodes_hook(previous_get_tech_tree_nodes, active):
@@ -131,6 +167,8 @@ def _make_tech_tree_nodes_hook(previous_get_tech_tree_nodes, active):
                     data['roleIconSize'] = config.SETTINGS['icon_size']
                     data['roleIconMargin'] = config.SETTINGS['margin']
                     data['roleIconPosition'] = 'bottom' if config.SETTINGS['position'] else 'top'
+                    data['roleIconColor'] = config.SETTINGS['icon_color']
+                    data['roleIconOpacity'] = config.SETTINGS['icon_opacity']
             except Exception:
                 _logger.exception(config.TAG + 'Could not add vehicle role data')
         return data

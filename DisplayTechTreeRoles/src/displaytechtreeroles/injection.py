@@ -19,7 +19,7 @@ def _role_payload(view):
         if 'roleIcon' in record:
             roles[str(vehicle_id)] = {
                 key: record[key] for key in
-                ('roleIcon', 'roleIconSize', 'roleIconMargin', 'roleIconPosition')
+                ('roleIcon', 'roleIconSize', 'roleIconMargin', 'roleIconPosition', 'roleIconColor', 'roleIconOpacity')
             }
     return json.dumps(roles, separators=(',', ':'))
 

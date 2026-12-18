@@ -20,7 +20,7 @@ This mod comes in handy when choosing vehicles to use for mission requirements, 
 </details>
 
 ## Settings
-This mod uses Aslain's Mod Menu to provide an enabled switch, icon size, margin and Top/Bottom placement. Margin is measured from the vehicle image area, not the visible tank silhouette: positive values move the icon away, negative values overlap the area.
+This mod uses Aslain's Mod Menu to provide an enabled switch, icon size, margin, position and styling. Margin is measured from the vehicle image area, not the visible tank silhouette: positive values move the icon away, negative values overlap the area.
 
 Changes apply to an open tech tree. Without the menu, built-in defaults are used.
 

@@ -120,10 +120,25 @@ describe("injected tech-tree renderer", () => {
         const f = fixture()
         await Promise.resolve()
         f.flush()
-        const role = { roleIcon: "img://icon.png", roleIconSize: 24, roleIconMargin: -18, roleIconPosition: "bottom" }
+        const role = {
+            roleIcon: "img://icon.png", roleIconSize: 24, roleIconMargin: -18,
+            roleIconPosition: "bottom", roleIconColor: "00AAFF", roleIconOpacity: 50,
+        }
         f.change({ "42": role })
         let icon = f.container.querySelector(".wtm-display-tech-tree-role")!
-        expect(icon.style).toMatchObject({ top: "100%", marginTop: "-18px", width: "24px", pointerEvents: "none" })
+        expect(icon.style).toMatchObject({
+            top: "100%", marginTop: "-18px", width: "24px", opacity: "0.5",
+            backgroundImage: "none", backgroundColor: "#00AAFF",
+            maskImage: 'url("img://icon.png")',
+            pointerEvents: "none",
+        })
+        f.change({ "42": { ...role, roleIconColor: "FFFFFF" } })
+        expect(icon.style).toMatchObject({
+            backgroundImage: "none", backgroundColor: "#FFFFFF",
+            maskImage: 'url("img://icon.png")',
+        })
+        f.change({ "42": { ...role, roleIconColor: undefined } })
+        expect(icon.style).toMatchObject({ backgroundColor: "#FFB34D" })
         expect(f.observerOptions()).toMatchObject({ attributes: true, attributeFilter: ["data-test-id"] })
         f.change({ "42": { ...role, roleIconSize: 40, roleIconPosition: "top" } })
         expect(icon.style).toMatchObject({ top: "0px", marginTop: "-22px", width: "40px" })
