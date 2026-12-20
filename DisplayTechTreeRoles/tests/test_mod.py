@@ -504,12 +504,23 @@ class HookTests(unittest.TestCase):
         self.assertEqual(self.api.onResetMod.handlers, [])
 
     def test_invalid_settings_are_ignored_and_logged(self):
+        config = self.mod.config
+        self.api.saved = {'icon_color': '+12345'}
         self.mod.init()
-        self.api.onSettingsChanged.fire(self.mod.config.MOD_ID, {
+        self.assertEqual(config.SETTINGS['icon_color'], config.DEFAULT_SETTINGS['icon_color'])
+        self.assertEqual(self.dumper()._getTechTreeNodes(VehicleNode('role_HT_break'), {})['roleIconColor'],
+                         config.DEFAULT_SETTINGS['icon_color'])
+        base = dict(config.DEFAULT_SETTINGS, icon_color='00AAFF')
+        for color in ('+12345', '-12345', '12 345', '12_345', '12345', '1234567', 'GGGGGG', None):
+            self.assertEqual(config.normalize_settings({'icon_color': color}, base)['icon_color'],
+                             config.DEFAULT_SETTINGS['icon_color'])
+        for color in (' #aBc123 ', 'abc123FF'):
+            self.assertEqual(config.normalize_settings({'icon_color': color}, base)['icon_color'], 'ABC123')
+        self.api.onSettingsChanged.fire(config.MOD_ID, {
             'icon_color': 'invalid', 'icon_opacity': 101,
             'icon_size': 100, 'margin': float('nan'), 'position': 2, 'enabled': 'yes',
         })
-        self.assertEqual(self.mod.config.SETTINGS, self.mod.config.DEFAULT_SETTINGS)
+        self.assertEqual(config.SETTINGS, config.DEFAULT_SETTINGS)
 
     def test_margin_range_and_saved_values(self):
         config = self.mod.config

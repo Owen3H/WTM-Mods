@@ -46,18 +46,15 @@ def settings_template(templates):
             templates.createSlider(i18n.text('opacity'), 'icon_opacity', DEFAULT_SETTINGS['icon_opacity'], 0, 100, 1, format='{{value}}%'),
             templates.createLabel(i18n.text('sizing_positioning'), i18n.text('sizing_positioning_tooltip')),
             templates.createSlider(i18n.text('icon_size'), 'icon_size', DEFAULT_SETTINGS['icon_size'], 18, 32, 1, format='{{value}} px'),
-            templates.createSlider(i18n.text('margin'), 'margin', DEFAULT_SETTINGS['margin'],
-                                   MARGIN_MIN, MARGIN_MAX, 1, format='{{value}} px'),
-            templates.createDropdown(i18n.text('position'), 'position',
-                                     [i18n.text('top'), i18n.text('bottom')],
-                                     DEFAULT_SETTINGS['position']),
+            templates.createSlider(i18n.text('margin'), 'margin', DEFAULT_SETTINGS['margin'], MARGIN_MIN, MARGIN_MAX, 1, format='{{value}} px'),
+            templates.createDropdown(i18n.text('position'), 'position', [i18n.text('top'), i18n.text('bottom')], DEFAULT_SETTINGS['position']),
         ],
         'column2': [],
     }
 
 
-def set_menu_language(language):
-    i18n.set_language(language)
+def set_menu_language(lang):
+    i18n.set_language(lang)
 
 
 def normalize_settings(values, base):
@@ -68,19 +65,19 @@ def normalize_settings(values, base):
         else:
             print(TAG + 'Ignoring invalid enabled setting')
 
-    color = values.get('icon_color')
-    if isinstance(color, _STRING_TYPES):
-        color = color.strip().lstrip('#')
-        if len(color) in (6, 8):
-            try:
-                int(color[:6], 16)
-                normalized['icon_color'] = color[:6].upper()
-            except ValueError:
-                print(TAG + 'Ignoring invalid icon_color setting')
-        else:
-            print(TAG + 'Ignoring invalid icon_color setting')
-    elif 'icon_color' in values:
-        print(TAG + 'Ignoring invalid icon_color setting')
+    if 'icon_color' in values:
+        color = values['icon_color']
+        valid_color = False 
+        if isinstance(color, _STRING_TYPES):
+            color = color.strip().lstrip('#')
+            if len(color) in (6, 8):
+                color = color[:6].upper()
+                if len(color) == 6 and all(char in '0123456789ABCDEF' for char in color):
+                    normalized['icon_color'] = color
+                    valid_color = True
+        if not valid_color: # Icon color did not pass validation, revert to default
+            normalized['icon_color'] = DEFAULT_SETTINGS['icon_color']
+            print(TAG + 'Invalid icon_color setting; using default')
 
     sz = ('icon_size', 8, 64)
     margin = ('margin', MARGIN_MIN, MARGIN_MAX)
@@ -88,11 +85,11 @@ def normalize_settings(values, base):
     opacity = ('icon_opacity', 0, 100)
 
     for key, minimum, maximum in (opacity, sz, margin, position):
-        if key not in values:
-            continue
+        if key not in values: continue
         value = values[key]
-        if (key == 'margin' and isinstance(value, _NUMBER_TYPES) and
-                not isinstance(value, bool) and -32 <= value <= 32 and value == int(value)):
+
+        value_is_num = isinstance(value, _NUMBER_TYPES) and not isinstance(value, bool)
+        if (key == 'margin' and value_is_num and -32 <= value <= 32 and value == int(value)):
             clamped = max(minimum, min(maximum, int(value)))
             if clamped != value:
                 print(TAG + 'Clamping margin setting to the supported range')
